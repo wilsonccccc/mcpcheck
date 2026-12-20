@@ -1,28 +1,36 @@
 #!/usr/bin/env node
 /**
- * mcpcheck — Zero-dependency CLI to audit mcp.json for security risks & hidden context-token bloat.
+ * mcpcheck — Zero-dependency CLI, GitHub Action & Native Stdio MCP Server
+ * Audits & hardens mcp.json for security risks & hidden context-token bloat.
  * Web app: https://mcpcheck-phi.vercel.app
  * Pro Kit: https://mcpcheck-phi.vercel.app/pro
- * Sibling: https://tokencut-beta.vercel.app
+ * Suite  : TokenCut | MCPCheck | AIActKit | LLMsReady
  */
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import readline from "node:readline";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const SITE_URL = "https://mcpcheck-phi.vercel.app";
 const PRO_URL = "https://mcpcheck-phi.vercel.app/pro";
 const TOKENCUT_URL = "https://tokencut-beta.vercel.app";
+const AIACTKIT_URL = "https://aiactkit-two.vercel.app";
+const LLMSREADY_URL = "https://llmsready.vercel.app";
+const REPO_URL = "https://github.com/mayleaf/mcpcheck";
+
 const AUTO_DISCOVER_PATHS = [
+  "./.mcp.json",
   "./mcp.json",
   "./.cursor/mcp.json",
-  "./.mcp.json",
   "./claude_desktop_config.json",
 ];
 
-// 26-server MCP tool-schema & pinning catalog (verified Dec 2026)
+const SUPPORTED_MCP_PROTOCOLS = new Set(["2025-06-18", "2025-03-26", "2024-11-05"]);
+
+// 36-server MCP tool-schema & pinning catalog (verified Dec 2026)
 const MCP_SERVERS = [
   {
     slug: "github-mcp",
@@ -258,12 +266,104 @@ const MCP_SERVERS = [
     toolCount: 6,
     tokensPerTurn: 850,
   },
+  {
+    slug: "cloudflare-mcp",
+    shortName: "Cloudflare",
+    packageName: "@cloudflare/mcp-server-cloudflare",
+    pinnedVersion: "0.2.0",
+    matchPatterns: ["@cloudflare/mcp-server-cloudflare", "cloudflare-mcp", "mcp-cloudflare", "cloudflare"],
+    toolCount: 24,
+    tokensPerTurn: 3700,
+  },
+  {
+    slug: "vercel-mcp",
+    shortName: "Vercel",
+    packageName: "@vercel/mcp",
+    pinnedVersion: "0.6.1",
+    matchPatterns: ["@vercel/mcp", "vercel-mcp", "mcp-vercel", "mcp.vercel.com", "vercel"],
+    toolCount: 18,
+    tokensPerTurn: 2700,
+  },
+  {
+    slug: "atlassian-mcp",
+    shortName: "Atlassian",
+    packageName: "@atlassian/mcp-server",
+    pinnedVersion: "1.3.0",
+    matchPatterns: ["mcp.atlassian.com", "@atlassian/mcp-server", "atlassian-mcp", "atlassian"],
+    toolCount: 26,
+    tokensPerTurn: 4100,
+  },
+  {
+    slug: "context7-mcp",
+    shortName: "Context7",
+    packageName: "@upstash/context7-mcp",
+    pinnedVersion: "1.0.14",
+    matchPatterns: ["@upstash/context7-mcp", "context7-mcp", "context7"],
+    toolCount: 2,
+    tokensPerTurn: 420,
+  },
+  {
+    slug: "sequential-thinking-mcp",
+    shortName: "Sequential Thinking",
+    packageName: "@modelcontextprotocol/server-sequential-thinking",
+    pinnedVersion: "2025.7.1",
+    matchPatterns: ["server-sequential-thinking", "sequential-thinking", "sequentialthinking"],
+    toolCount: 1,
+    tokensPerTurn: 520,
+  },
+  {
+    slug: "neon-mcp",
+    shortName: "Neon",
+    packageName: "@neondatabase/mcp-server-neon",
+    pinnedVersion: "0.6.4",
+    matchPatterns: ["@neondatabase/mcp-server-neon", "neon-mcp", "mcp-neon", "neondatabase"],
+    toolCount: 21,
+    tokensPerTurn: 3150,
+  },
+  {
+    slug: "mongodb-mcp",
+    shortName: "MongoDB",
+    packageName: "mongodb-mcp-server",
+    pinnedVersion: "0.4.2",
+    matchPatterns: ["mongodb-mcp-server", "mongodb-mcp", "mcp-mongodb", "mongodb"],
+    toolCount: 23,
+    tokensPerTurn: 3350,
+  },
+  {
+    slug: "redis-mcp",
+    shortName: "Redis",
+    packageName: "@redis/mcp-server",
+    pinnedVersion: "0.3.1",
+    matchPatterns: ["@redis/mcp-server", "redis-mcp", "mcp-redis", "redis"],
+    toolCount: 17,
+    tokensPerTurn: 2450,
+  },
+  {
+    slug: "gitlab-mcp",
+    shortName: "GitLab",
+    packageName: "@modelcontextprotocol/server-gitlab",
+    pinnedVersion: "2025.4.25",
+    matchPatterns: ["server-gitlab", "gitlab-mcp", "mcp-gitlab", "gitlab"],
+    toolCount: 22,
+    tokensPerTurn: 3600,
+  },
+  {
+    slug: "shopify-mcp",
+    shortName: "Shopify",
+    packageName: "@shopify/dev-mcp",
+    pinnedVersion: "0.7.2",
+    matchPatterns: ["@shopify/dev-mcp", "shopify-mcp", "mcp-shopify", "shopify"],
+    toolCount: 14,
+    tokensPerTurn: 2150,
+  },
 ];
 
 const SECRET_VALUE_PATTERNS = [
   { name: "GitHub PAT", regex: /\b(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/ },
+  { name: "GitLab PAT", regex: /\b(glpat-[A-Za-z0-9_-]{16,})\b/ },
   { name: "Stripe Live/Secret Key", regex: /\b(sk_live_[A-Za-z0-9]{12,}|rk_live_[A-Za-z0-9]{12,}|sk_test_[A-Za-z0-9]{12,})\b/ },
   { name: "OpenAI / Anthropic API Key", regex: /\b(sk-(?:proj-|ant-)?[A-Za-z0-9_-]{18,})\b/ },
+  { name: "Google API Key", regex: /\b(AIza[0-9A-Za-z_-]{20,})\b/ },
   { name: "Slack Token", regex: /\b(xox[baprs]-[A-Za-z0-9-]{12,})\b/ },
   { name: "AWS Access Key ID", regex: /\b(AKIA[0-9A-Z]{16})\b/ },
   { name: "Supabase Token", regex: /\b(sbp_[A-Za-z0-9]{16,})\b/ },
@@ -273,15 +373,26 @@ const SECRET_VALUE_PATTERNS = [
   { name: "Sentry Auth Token", regex: /\b(sntrys_[A-Za-z0-9._-]{12,})\b/ },
   { name: "Firecrawl API Key", regex: /\b(fc-[A-Za-z0-9]{16,})\b/ },
   { name: "HubSpot Private App Token", regex: /\b(pat-(?:na1|eu1)-[A-Za-z0-9-]{12,})\b/ },
+  { name: "Neon API Key", regex: /\b(napi_[A-Za-z0-9_-]{16,})\b/ },
+  { name: "Shopify Admin Token", regex: /\b(shpat_[A-Za-z0-9]{16,})\b/ },
   {
     name: "Database Credentials URI",
-    regex: /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s"']+:[^@\s"']+@[^\s"']+/i,
+    regex: /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?):\/\/[^:\s"']+:[^@\s"']+@[^\s"']+/i,
   },
   { name: "Bearer Token", regex: /\bBearer\s+[A-Za-z0-9._-]{14,}\b/i },
 ];
 
 const SECRET_KEY_REGEX =
   /(TOKEN|API_KEY|APIKEY|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|AUTH|DSN|CREDENTIAL|COOKIE|ACCESS_KEY)/i;
+
+const RISKY_CLI_FLAGS = new Set([
+  "--allow-all",
+  "--no-sandbox",
+  "--insecure",
+  "--dangerously-skip-permissions",
+  "--skip-tls-verify",
+  "--allow-write",
+]);
 
 const ROOT_FS_ARGS = new Set([
   "/",
@@ -321,6 +432,8 @@ const DB_SERVER_KEYWORDS = [
   "k8s",
 ];
 
+const IDE_REDUNDANT_SLUGS = new Set(["filesystem-mcp", "git-mcp"]);
+
 function matchKnownServer(serverKey, command = "", args = [], url = "") {
   const haystack = [serverKey, command, ...args, url].join(" ").toLowerCase();
   let best = null;
@@ -350,8 +463,21 @@ function isEnvPlaceholder(val) {
 }
 
 function maskSecret(raw) {
-  if (raw.length <= 10) return "********";
-  return `${raw.slice(0, 6)}****${raw.slice(-4)}`;
+  const str = String(raw ?? "");
+  if (str.length <= 10) return "********";
+  return `${str.slice(0, 4)}****${str.slice(-2)}`;
+}
+
+function scrubRawSecrets(text, rawSecrets) {
+  if (!rawSecrets || rawSecrets.size === 0) return text;
+  let out = text;
+  const sorted = Array.from(rawSecrets).sort((a, b) => b.length - a.length);
+  for (const secret of sorted) {
+    if (secret && secret.length >= 8) {
+      out = out.split(secret).join(maskSecret(secret));
+    }
+  }
+  return out;
 }
 
 function sanitizeEnvVarName(raw) {
@@ -530,8 +656,8 @@ function calculateMonthlyBurn(tokensPerTurn, options = {}) {
   };
 }
 
-function auditMcpConfig(rawInput) {
-  const trimmed = rawInput.trim();
+function parseServersPayload(rawInput) {
+  const trimmed = String(rawInput ?? "").trim();
   if (!trimmed) {
     return { ok: false, parseError: "Input config is empty." };
   }
@@ -553,10 +679,13 @@ function auditMcpConfig(rawInput) {
     };
   }
 
+  let wrapperKey = null;
   let serversMap;
   if (parsed.mcpServers && typeof parsed.mcpServers === "object" && !Array.isArray(parsed.mcpServers)) {
+    wrapperKey = "mcpServers";
     serversMap = parsed.mcpServers;
   } else if (parsed.servers && typeof parsed.servers === "object" && !Array.isArray(parsed.servers)) {
+    wrapperKey = "servers";
     serversMap = parsed.servers;
   } else {
     serversMap = parsed;
@@ -573,8 +702,25 @@ function auditMcpConfig(rawInput) {
     };
   }
 
+  return { ok: true, trimmed, wrapperKey, entries };
+}
+
+function analyzeMcpConfig(rawInput, options = {}) {
+  const parsed = parseServersPayload(rawInput);
+  if (!parsed.ok) {
+    return parsed;
+  }
+
+  const { trimmed, wrapperKey, entries } = parsed;
   const findings = [];
   const auditedServers = [];
+  const fixes = [];
+  const notes = [];
+  const extractedEnvSet = new Set();
+  const hardenedServersMap = {};
+  const disabledByHardener = new Set();
+  const detectedRawSecrets = new Set();
+
   let findingSeq = 1;
   const nextId = () => `MCP-${String(findingSeq++).padStart(3, "0")}`;
 
@@ -593,8 +739,12 @@ function auditMcpConfig(rawInput) {
   const seenPackageTargets = new Map();
   const seenBrowserSlugs = [];
 
-  for (const [serverName, entry] of entries) {
+  for (const [serverName, rawEntry] of entries) {
+    const entry = JSON.parse(JSON.stringify(rawEntry));
+    const hardenedEntry = JSON.parse(JSON.stringify(rawEntry));
     const serverFindingsStart = findings.length;
+    const isDisabled = entry.disabled === true;
+
     const command = typeof entry.command === "string" ? entry.command : "";
     const args = Array.isArray(entry.args) ? entry.args.map(String) : [];
     const envObj =
@@ -617,15 +767,24 @@ function auditMcpConfig(rawInput) {
         : extractPackageSpec(command, args);
 
     // 1a. Secrets in env
+    const hardenedEnv = {};
     for (const [envKey, envValRaw] of Object.entries(envObj)) {
       const envVal = String(envValRaw ?? "");
+      hardenedEnv[envKey] = envVal;
       if (isEnvPlaceholder(envVal)) continue;
 
       const matchedPattern = SECRET_VALUE_PATTERNS.find((p) => p.regex.test(envVal));
       const looksLikeSecretKey = SECRET_KEY_REGEX.test(envKey) && envVal.length >= 8;
 
       if (matchedPattern || looksLikeSecretKey) {
+        detectedRawSecrets.add(envVal);
         const varName = sanitizeEnvVarName(envKey);
+        extractedEnvSet.add(varName);
+        const replacementVal = /^Bearer\s+/i.test(envVal)
+          ? `Bearer \${${varName}}`
+          : `\${${varName}}`;
+        hardenedEnv[envKey] = replacementVal;
+
         const label = matchedPattern ? matchedPattern.name : `Hardcoded ${envKey}`;
         findings.push({
           id: nextId(),
@@ -633,13 +792,24 @@ function auditMcpConfig(rawInput) {
           severity: "CRITICAL",
           category: "hardcoded_secret",
           title: `${label} hardcoded in env.${envKey} (${maskSecret(envVal)})`,
-          remediation: `Replace with "\${${varName}}" and store in a gitignored .env.local or secret manager.`,
+          remediation: `Replace with "${replacementVal}" and store in a gitignored .env.local or secret manager.`,
+        });
+        fixes.push({
+          serverName,
+          severity: "CRITICAL",
+          summary: `Extract hardcoded env.${envKey} to ${replacementVal}`,
         });
       }
     }
+    if (Object.keys(hardenedEnv).length > 0) {
+      hardenedEntry.env = hardenedEnv;
+    }
 
     // 1b. Secrets in args (DB URIs, --api-key=..., Bearer ...)
-    for (const arg of args) {
+    const hardenedArgs = [...args];
+    const indicesToRemove = new Set();
+    for (let idx = 0; idx < args.length; idx++) {
+      const arg = args[idx];
       if (isEnvPlaceholder(arg)) continue;
       const matchedPattern = SECRET_VALUE_PATTERNS.find((p) => p.regex.test(arg));
       const inlineFlagSecret = arg.match(
@@ -650,12 +820,25 @@ function auditMcpConfig(rawInput) {
         matchedPattern ||
         (inlineFlagSecret && !isEnvPlaceholder(inlineFlagSecret[2]) && inlineFlagSecret[2].length >= 8)
       ) {
-        const isDbUri = /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\//i.test(arg);
+        detectedRawSecrets.add(arg);
+        if (inlineFlagSecret && inlineFlagSecret[2]) {
+          detectedRawSecrets.add(inlineFlagSecret[2]);
+        }
+        const isDbUri = /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?):\/\//i.test(arg);
         const varName = isDbUri
           ? sanitizeEnvVarName(`${serverName}_READONLY_URL`)
           : inlineFlagSecret
             ? sanitizeEnvVarName(`${serverName}_${inlineFlagSecret[1].replace(/^--?/, "")}`)
             : sanitizeEnvVarName(`${serverName}_SECRET`);
+        extractedEnvSet.add(varName);
+
+        const replacementArg = inlineFlagSecret
+          ? `${inlineFlagSecret[1]}=\${${varName}}`
+          : /^Bearer\s+/i.test(arg)
+            ? `Bearer \${${varName}}`
+            : `\${${varName}}`;
+        hardenedArgs[idx] = replacementArg;
+
         const label = matchedPattern ? matchedPattern.name : `CLI secret (${inlineFlagSecret[1]})`;
         findings.push({
           id: nextId(),
@@ -665,167 +848,286 @@ function auditMcpConfig(rawInput) {
           title: `${label} exposed in CLI args (${maskSecret(arg)})`,
           remediation: `Move credential to \${${varName}} via env and rotate the exposed secret.`,
         });
+        fixes.push({
+          serverName,
+          severity: "CRITICAL",
+          summary: `Replace plaintext credential in CLI args with ${replacementArg}`,
+        });
       }
     }
 
     // 1c. Secrets in headers
-    for (const [hk, hvRaw] of Object.entries(headersObj)) {
-      const hv = String(hvRaw ?? "");
-      if (isEnvPlaceholder(hv)) continue;
-      const matched = SECRET_VALUE_PATTERNS.find((p) => p.regex.test(hv));
-      if (matched || (/(authorization|api-key|x-api-key|token)/i.test(hk) && hv.length >= 10)) {
-        const varName = sanitizeEnvVarName(`${serverName}_${hk}`);
-        findings.push({
-          id: nextId(),
-          serverName,
-          severity: "CRITICAL",
-          category: "hardcoded_secret",
-          title: `Hardcoded auth credential in headers.${hk} (${maskSecret(hv)})`,
-          remediation: `Replace literal token with "\${${varName}}" loaded from environment.`,
-        });
+    if (Object.keys(headersObj).length > 0) {
+      const hardenedHeaders = {};
+      for (const [hk, hvRaw] of Object.entries(headersObj)) {
+        const hv = String(hvRaw ?? "");
+        hardenedHeaders[hk] = hv;
+        if (isEnvPlaceholder(hv)) continue;
+        const matched = SECRET_VALUE_PATTERNS.find((p) => p.regex.test(hv));
+        if (matched || (/(authorization|api-key|x-api-key|token)/i.test(hk) && hv.length >= 10)) {
+          detectedRawSecrets.add(hv);
+          const strippedBearer = hv.replace(/^Bearer\s+/i, "").trim();
+          if (strippedBearer.length >= 8) detectedRawSecrets.add(strippedBearer);
+          const varName = sanitizeEnvVarName(`${serverName}_${hk}`);
+          extractedEnvSet.add(varName);
+          const replacementHeader = /^Bearer\s+/i.test(hv)
+            ? `Bearer \${${varName}}`
+            : `\${${varName}}`;
+          hardenedHeaders[hk] = replacementHeader;
+
+          findings.push({
+            id: nextId(),
+            serverName,
+            severity: "CRITICAL",
+            category: "hardcoded_secret",
+            title: `Hardcoded auth credential in headers.${hk} (${maskSecret(hv)})`,
+            remediation: `Replace literal token with "${replacementHeader}" loaded from environment.`,
+          });
+          fixes.push({
+            serverName,
+            severity: "CRITICAL",
+            summary: `Extract hardcoded headers.${hk} to ${replacementHeader}`,
+          });
+        }
       }
+      hardenedEntry.headers = hardenedHeaders;
     }
 
-    // 2. Unpinned npx / uvx packages
-    if ((pkgInfo.runtime === "npx" || pkgInfo.runtime === "uvx") && pkgInfo.pkgArgIndex >= 0) {
-      if (!isPinnedPackage(pkgInfo.runtime, pkgInfo.pkgSpec)) {
-        const pinnedVer = profile?.pinnedVersion ?? "1.0.0";
-        const basePkg = normalizePackageBase(pkgInfo.pkgSpec);
-        const pinnedSpec =
-          pkgInfo.runtime === "npx" ? `${basePkg}@${pinnedVer}` : `${basePkg}==${pinnedVer}`;
-        const hasDashY = args.includes("-y") || args.includes("--yes");
-        findings.push({
-          id: nextId(),
-          serverName,
-          severity: "HIGH",
-          category: "unpinned_package",
-          title: `Unpinned ${pkgInfo.runtime}${hasDashY ? " -y" : ""} package "${pkgInfo.pkgSpec}" (supply-chain RCE risk)`,
-          remediation: `Pin an exact verified version: "${pinnedSpec}".`,
-        });
-      }
-    }
+    let isDuplicateServer = false;
+    if (!isDisabled) {
+      // 2. Unpinned npx / uvx packages
+      if ((pkgInfo.runtime === "npx" || pkgInfo.runtime === "uvx") && pkgInfo.pkgArgIndex >= 0) {
+        if (!isPinnedPackage(pkgInfo.runtime, pkgInfo.pkgSpec)) {
+          const pinnedVer = profile?.pinnedVersion ?? "1.0.0";
+          const basePkg = normalizePackageBase(pkgInfo.pkgSpec);
+          const pinnedSpec =
+            pkgInfo.runtime === "npx" ? `${basePkg}@${pinnedVer}` : `${basePkg}==${pinnedVer}`;
+          hardenedArgs[pkgInfo.pkgArgIndex] = pinnedSpec;
+          const hasDashY = args.includes("-y") || args.includes("--yes");
 
-    // 3a. Over-privileged filesystem paths & Docker socket
-    for (const rawArg of args) {
-      const arg = rawArg.trim();
-      if (ROOT_FS_ARGS.has(arg) || USER_HOME_REGEX.test(arg)) {
+          findings.push({
+            id: nextId(),
+            serverName,
+            severity: "HIGH",
+            category: "unpinned_package",
+            title: `Unpinned ${pkgInfo.runtime}${hasDashY ? " -y" : ""} package "${pkgInfo.pkgSpec}" (supply-chain RCE risk)`,
+            remediation: `Pin an exact verified version: "${pinnedSpec}".`,
+          });
+          fixes.push({
+            serverName,
+            severity: "HIGH",
+            summary: `Pin ${pkgInfo.runtime} package "${pkgInfo.pkgSpec}" -> "${pinnedSpec}"`,
+          });
+        }
+      }
+
+      // 2b. Risky permissive CLI flags
+      for (let idx = 0; idx < args.length; idx++) {
+        const argLower = args[idx].trim().toLowerCase();
+        if (RISKY_CLI_FLAGS.has(argLower)) {
+          indicesToRemove.add(idx);
+          findings.push({
+            id: nextId(),
+            serverName,
+            severity: "HIGH",
+            category: "overprivileged_access",
+            title: `Unsafe permissive flag "${args[idx]}" enabled on "${serverName}"`,
+            remediation: `Remove "${args[idx]}" from args and enforce least-privilege scopes.`,
+          });
+          fixes.push({
+            serverName,
+            severity: "HIGH",
+            summary: `Remove unsafe permissive flag "${args[idx]}"`,
+          });
+        }
+      }
+
+      // 3a. Over-privileged filesystem paths & Docker socket
+      for (let idx = 0; idx < args.length; idx++) {
+        const arg = args[idx].trim();
+        if (ROOT_FS_ARGS.has(arg) || USER_HOME_REGEX.test(arg)) {
+          extractedEnvSet.add("PROJECT_ROOT");
+          hardenedArgs[idx] = "${PROJECT_ROOT}/workspace";
+          findings.push({
+            id: nextId(),
+            serverName,
+            severity: "CRITICAL",
+            category: "overprivileged_access",
+            title: `Over-privileged filesystem path "${arg}" exposes home/root files`,
+            remediation: `Scope strictly to "\${PROJECT_ROOT}/workspace" or remove Filesystem MCP.`,
+          });
+          fixes.push({
+            serverName,
+            severity: "CRITICAL",
+            summary: `Scope filesystem path "${arg}" -> "\${PROJECT_ROOT}/workspace"`,
+          });
+        }
+        if (arg.includes("/var/run/docker.sock")) {
+          hardenedEntry.disabled = true;
+          disabledByHardener.add(serverName);
+          findings.push({
+            id: nextId(),
+            serverName,
+            severity: "CRITICAL",
+            category: "overprivileged_access",
+            title: `Host Docker socket (/var/run/docker.sock) mounted (root equivalent)`,
+            remediation: `Use a read-only Docker socket proxy or remove Docker MCP from global config.`,
+          });
+          fixes.push({
+            serverName,
+            severity: "CRITICAL",
+            summary: `Disable root-equivalent Docker socket server ("disabled": true)`,
+          });
+        }
+      }
+
+      // 3b. Unrestricted shell / exec servers
+      const combinedLower = [serverName, command, ...args].join(" ").toLowerCase();
+      if (SHELL_KEYWORDS.some((kw) => combinedLower.includes(kw))) {
+        hardenedEntry.disabled = true;
+        disabledByHardener.add(serverName);
         findings.push({
           id: nextId(),
           serverName,
           severity: "CRITICAL",
           category: "overprivileged_access",
-          title: `Over-privileged filesystem path "${arg}" exposes home/root files`,
-          remediation: `Scope strictly to "\${PROJECT_ROOT}/workspace" or remove Filesystem MCP.`,
+          title: `Unrestricted shell / command-execution MCP server detected`,
+          remediation: `Remove shell MCP servers or isolate inside a sandbox with a strict allowlist.`,
         });
-      }
-      if (arg.includes("/var/run/docker.sock")) {
-        findings.push({
-          id: nextId(),
+        fixes.push({
           serverName,
           severity: "CRITICAL",
-          category: "overprivileged_access",
-          title: `Host Docker socket (/var/run/docker.sock) mounted (root equivalent)`,
-          remediation: `Use a read-only Docker socket proxy or remove Docker MCP from global config.`,
-        });
-      }
-    }
-
-    // 3b. Unrestricted shell / exec servers
-    const combinedLower = [serverName, command, ...args].join(" ").toLowerCase();
-    if (SHELL_KEYWORDS.some((kw) => combinedLower.includes(kw))) {
-      findings.push({
-        id: nextId(),
-        serverName,
-        severity: "CRITICAL",
-        category: "overprivileged_access",
-        title: `Unrestricted shell / command-execution MCP server detected`,
-        remediation: `Remove shell MCP servers or isolate inside a sandbox with a strict allowlist.`,
-      });
-    }
-
-    // 3c. Writable database / cluster without --read-only
-    const isDbOrCluster =
-      DB_SERVER_KEYWORDS.some((kw) => combinedLower.includes(kw)) ||
-      profile?.slug === "postgres-mcp" ||
-      profile?.slug === "supabase-mcp" ||
-      profile?.slug === "kubernetes-mcp";
-    const hasReadOnlyFlag = args.some((a) => /read[-_]?only|--ro\b/i.test(a));
-
-    if (isDbOrCluster && !hasReadOnlyFlag) {
-      findings.push({
-        id: nextId(),
-        serverName,
-        severity: "HIGH",
-        category: "overprivileged_access",
-        title: `Database / cluster server "${serverName}" lacks --read-only safeguard`,
-        remediation: `Add "--read-only" and connect via a dedicated SELECT-only replica role.`,
-      });
-    }
-
-    // 4. Insecure remote HTTP / unauthenticated remote MCP
-    if (remoteUrl) {
-      const isHttp = /^http:\/\//i.test(remoteUrl);
-      const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i.test(remoteUrl);
-      const hasAuthHeader = Object.keys(headersObj).some((k) =>
-        /^(authorization|x-api-key|api-key|x-auth-token)$/i.test(k)
-      );
-
-      if (isHttp && !isLocalhost) {
-        const httpsUrl = remoteUrl.replace(/^http:\/\//i, "https://");
-        findings.push({
-          id: nextId(),
-          serverName,
-          severity: "CRITICAL",
-          category: "insecure_remote",
-          title: `Unencrypted remote HTTP MCP endpoint (${remoteUrl})`,
-          remediation: `Switch to HTTPS (${httpsUrl}) with TLS verification enabled.`,
+          summary: `Disable unrestricted shell/exec server ("disabled": true)`,
         });
       }
 
-      if (!hasAuthHeader && !isLocalhost) {
-        const tokenVar = sanitizeEnvVarName(`${serverName}_MCP_TOKEN`);
+      // 3c. Writable database / cluster without --read-only
+      const isDbOrCluster =
+        DB_SERVER_KEYWORDS.some((kw) => combinedLower.includes(kw)) ||
+        profile?.slug === "postgres-mcp" ||
+        profile?.slug === "supabase-mcp" ||
+        profile?.slug === "kubernetes-mcp" ||
+        profile?.slug === "mongodb-mcp";
+      const hasReadOnlyFlag = args.some((a) => /read[-_]?only|--ro\b/i.test(a));
+
+      if (isDbOrCluster && !hasReadOnlyFlag) {
+        const insertPos = pkgInfo.pkgArgIndex >= 0 ? pkgInfo.pkgArgIndex + 1 : 0;
+        hardenedArgs.splice(insertPos, 0, "--read-only");
         findings.push({
           id: nextId(),
           serverName,
           severity: "HIGH",
-          category: "insecure_remote",
-          title: `Remote MCP endpoint "${serverName}" has no Authorization header`,
-          remediation: `Add Authorization: "Bearer \${${tokenVar}}" and verify tokens server-side.`,
+          category: "overprivileged_access",
+          title: `Database / cluster server "${serverName}" lacks --read-only safeguard`,
+          remediation: `Add "--read-only" and connect via a dedicated SELECT-only replica role.`,
         });
-      }
-    }
-
-    // 5. Duplicate logical server target / overlapping browser servers
-    const normalizedTarget =
-      pkgInfo.runtime === "remote"
-        ? remoteUrl.toLowerCase().replace(/\/+$/, "")
-        : pkgInfo.pkgSpec
-          ? normalizePackageBase(pkgInfo.pkgSpec).toLowerCase()
-          : "";
-
-    if (
-      normalizedTarget &&
-      normalizedTarget !== "npx" &&
-      normalizedTarget !== "uvx" &&
-      normalizedTarget !== "node"
-    ) {
-      const priorOwner = seenPackageTargets.get(normalizedTarget);
-      if (priorOwner) {
-        findings.push({
-          id: nextId(),
+        fixes.push({
           serverName,
-          severity: "MEDIUM",
-          category: "duplicate_conflict",
-          title: `Duplicate server "${serverName}" repeats "${priorOwner}" (${normalizedTarget})`,
-          remediation: `Consolidate "${serverName}" and "${priorOwner}" into one server entry.`,
+          severity: "HIGH",
+          summary: `Add "--read-only" safeguard flag`,
         });
-      } else {
-        seenPackageTargets.set(normalizedTarget, serverName);
+      }
+
+      // 4. Insecure remote HTTP / unauthenticated remote MCP
+      if (remoteUrl) {
+        const isHttp = /^http:\/\//i.test(remoteUrl);
+        const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i.test(remoteUrl);
+        const hasAuthHeader = Object.keys(headersObj).some((k) =>
+          /^(authorization|x-api-key|api-key|x-auth-token)$/i.test(k)
+        );
+
+        if (isHttp && !isLocalhost) {
+          const httpsUrl = remoteUrl.replace(/^http:\/\//i, "https://");
+          if (typeof hardenedEntry.url === "string") hardenedEntry.url = httpsUrl;
+          if (typeof hardenedEntry.serverUrl === "string") hardenedEntry.serverUrl = httpsUrl;
+          if (typeof hardenedEntry.sseUrl === "string") hardenedEntry.sseUrl = httpsUrl;
+          findings.push({
+            id: nextId(),
+            serverName,
+            severity: "CRITICAL",
+            category: "insecure_remote",
+            title: `Unencrypted remote HTTP MCP endpoint (${remoteUrl})`,
+            remediation: `Switch to HTTPS (${httpsUrl}) with TLS verification enabled.`,
+          });
+          fixes.push({
+            serverName,
+            severity: "CRITICAL",
+            summary: `Upgrade remote endpoint from http:// to https://`,
+          });
+        }
+
+        if (!hasAuthHeader && !isLocalhost) {
+          const tokenVar = sanitizeEnvVarName(`${serverName}_MCP_TOKEN`);
+          extractedEnvSet.add(tokenVar);
+          hardenedEntry.headers = {
+            ...(hardenedEntry.headers && typeof hardenedEntry.headers === "object"
+              ? hardenedEntry.headers
+              : {}),
+            Authorization: `Bearer \${${tokenVar}}`,
+          };
+          findings.push({
+            id: nextId(),
+            serverName,
+            severity: "HIGH",
+            category: "insecure_remote",
+            title: `Remote MCP endpoint "${serverName}" has no Authorization header`,
+            remediation: `Add Authorization: "Bearer \${${tokenVar}}" and verify tokens server-side.`,
+          });
+          fixes.push({
+            serverName,
+            severity: "HIGH",
+            summary: `Add Authorization: "Bearer \${${tokenVar}}" header`,
+          });
+        }
+      }
+
+      // 5. Duplicate logical server target / overlapping browser servers
+      const normalizedTarget =
+        pkgInfo.runtime === "remote"
+          ? remoteUrl.toLowerCase().replace(/\/+$/, "")
+          : pkgInfo.pkgSpec
+            ? normalizePackageBase(pkgInfo.pkgSpec).toLowerCase()
+            : "";
+
+      if (
+        normalizedTarget &&
+        normalizedTarget !== "npx" &&
+        normalizedTarget !== "uvx" &&
+        normalizedTarget !== "node"
+      ) {
+        const priorOwner = seenPackageTargets.get(normalizedTarget);
+        if (priorOwner) {
+          isDuplicateServer = true;
+          findings.push({
+            id: nextId(),
+            serverName,
+            severity: "MEDIUM",
+            category: "duplicate_conflict",
+            title: `Duplicate server "${serverName}" repeats "${priorOwner}" (${normalizedTarget})`,
+            remediation: `Consolidate "${serverName}" and "${priorOwner}" into one server entry.`,
+          });
+          fixes.push({
+            serverName,
+            severity: "MEDIUM",
+            summary: `Remove duplicate server (duplicates "${priorOwner}")`,
+          });
+        } else {
+          seenPackageTargets.set(normalizedTarget, serverName);
+        }
+      }
+
+      if (profile?.slug === "playwright-mcp" || profile?.slug === "puppeteer-mcp") {
+        seenBrowserSlugs.push(serverName);
       }
     }
 
-    if (profile?.slug === "playwright-mcp" || profile?.slug === "puppeteer-mcp") {
-      seenBrowserSlugs.push(serverName);
+    const finalHardenedArgs = hardenedArgs.filter((_, idx) => !indicesToRemove.has(idx));
+    if (args.length > 0 || finalHardenedArgs.length > 0) {
+      hardenedEntry.args = finalHardenedArgs;
+    }
+
+    if (!isDuplicateServer) {
+      hardenedServersMap[serverName] = hardenedEntry;
     }
 
     const serverFindings = findings.slice(serverFindingsStart);
@@ -848,6 +1150,7 @@ function auditMcpConfig(rawInput) {
       isEstimatedUnknown: !profile,
       findingCount: serverFindings.length,
       highestSeverity,
+      disabled: isDisabled,
     });
   }
 
@@ -861,10 +1164,22 @@ function auditMcpConfig(rawInput) {
       title: `Overlapping browser MCP servers (${seenBrowserSlugs.join(", ")})`,
       remediation: `Keep one browser automation server (e.g. Playwright in --isolated mode).`,
     });
+    for (const extraBrowser of seenBrowserSlugs.slice(1)) {
+      if (hardenedServersMap[extraBrowser] && !hardenedServersMap[extraBrowser].disabled) {
+        hardenedServersMap[extraBrowser].disabled = true;
+        disabledByHardener.add(extraBrowser);
+        fixes.push({
+          serverName: extraBrowser,
+          severity: "MEDIUM",
+          summary: `Disable overlapping browser server (keeping "${seenBrowserSlugs[0]}")`,
+        });
+      }
+    }
   }
 
-  const totalTools = auditedServers.reduce((acc, s) => acc + s.toolCount, 0);
-  const totalTokensPerTurn = auditedServers.reduce((acc, s) => acc + s.tokensPerTurn, 0);
+  const activeServers = auditedServers.filter((s) => !s.disabled);
+  const totalTools = activeServers.reduce((acc, s) => acc + s.toolCount, 0);
+  const totalTokensPerTurn = activeServers.reduce((acc, s) => acc + s.tokensPerTurn, 0);
 
   if (totalTokensPerTurn >= 15000) {
     findings.push({
@@ -886,8 +1201,53 @@ function auditMcpConfig(rawInput) {
     });
   }
 
+  // Optional deterministic bloat auto-hardening (target <= 10,000 tok/turn while keeping >= 3 core servers active)
+  if (options.includeHardening) {
+    const activeCandidates = auditedServers.filter(
+      (s) => s.name in hardenedServersMap && !hardenedServersMap[s.name]?.disabled
+    );
+    let projectedTokens = activeCandidates.reduce((acc, s) => acc + s.tokensPerTurn, 0);
+    let remainingActive = activeCandidates.length;
+
+    if (projectedTokens > 10000 && remainingActive > 3) {
+      const ideRedundant = activeCandidates.filter(
+        (s) => s.matchedSlug && IDE_REDUNDANT_SLUGS.has(s.matchedSlug)
+      );
+      const heavyOptional = activeCandidates
+        .filter((s) => !(s.matchedSlug && IDE_REDUNDANT_SLUGS.has(s.matchedSlug)))
+        .sort((a, b) => b.tokensPerTurn - a.tokensPerTurn);
+
+      for (const candidate of [...ideRedundant, ...heavyOptional]) {
+        if (projectedTokens <= 10000 || remainingActive <= 3) break;
+        const ref = hardenedServersMap[candidate.name];
+        if (!ref || ref.disabled) continue;
+        ref.disabled = true;
+        disabledByHardener.add(candidate.name);
+        projectedTokens -= candidate.tokensPerTurn;
+        remainingActive--;
+        fixes.push({
+          serverName: candidate.name,
+          severity: candidate.matchedSlug && IDE_REDUNDANT_SLUGS.has(candidate.matchedSlug) ? "MEDIUM" : "HIGH",
+          summary: `Disable high-bloat/redundant server in global config (-${candidate.tokensPerTurn.toLocaleString("en-US")} tok/turn)`,
+        });
+      }
+    }
+
+    for (const srv of activeCandidates) {
+      if (hardenedServersMap[srv.name]?.disabled || srv.tokensPerTurn < 2400) continue;
+      if (srv.matchedSlug === "github-mcp") {
+        notes.push(`Tip (${srv.name}): Set GITHUB_TOOLSETS="repos,issues,pull_requests" to trim ~60% of GitHub schema tokens.`);
+      } else if (srv.matchedSlug === "playwright-mcp") {
+        notes.push(`Tip (${srv.name}): Add "--isolated" and scope Playwright MCP to QA/E2E workspaces.`);
+      } else if (srv.matchedSlug === "supabase-mcp") {
+        notes.push(`Tip (${srv.name}): Add "--features=database,docs" to reduce Supabase schema overhead.`);
+      }
+    }
+  }
+
   const severityRank = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
   findings.sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
+  fixes.sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
 
   const counts = {
     critical: findings.filter((f) => f.severity === "CRITICAL").length,
@@ -913,21 +1273,529 @@ function auditMcpConfig(rawInput) {
               ? "D"
               : "F";
 
-  return {
+  const baseResult = {
     ok: true,
     grade,
     score,
     serverCount: auditedServers.length,
+    activeServerCount: activeServers.length,
     totalTools,
     totalTokensPerTurn,
     counts,
     findings,
     servers: auditedServers.sort((a, b) => b.tokensPerTurn - a.tokensPerTurn),
     burn: calculateMonthlyBurn(totalTokensPerTurn),
+    _detectedRawSecrets: detectedRawSecrets,
+  };
+
+  if (!options.includeHardening) {
+    return baseResult;
+  }
+
+  const hardenedRoot = wrapperKey ? { [wrapperKey]: hardenedServersMap } : hardenedServersMap;
+  const hardenedConfigJson = JSON.stringify(hardenedRoot, null, 2);
+  const extractedEnvVars = Array.from(extractedEnvSet).sort();
+  const envExampleLines = [
+    "# MCPCheck Auto-Generated .env.example",
+    "# Store real values in gitignored .env.local or your OS/CI secret manager.",
+    "",
+  ];
+  if (extractedEnvVars.length > 0) {
+    for (const v of extractedEnvVars) {
+      envExampleLines.push(`${v}=replace_with_your_${v.toLowerCase()}`);
+    }
+  } else {
+    envExampleLines.push("# No inline secrets required extraction.");
+  }
+  const envExample = `${envExampleLines.join("\n")}\n`;
+
+  const reaudit = analyzeMcpConfig(hardenedConfigJson, { includeHardening: false });
+  return {
+    ...baseResult,
+    hardenedConfigJson,
+    envExample,
+    extractedEnvVars,
+    fixes,
+    notes,
+    disabledServers: Array.from(disabledByHardener),
+    after: reaudit.ok
+      ? {
+          grade: reaudit.grade,
+          score: reaudit.score,
+          totalTokensPerTurn: reaudit.totalTokensPerTurn,
+          activeServerCount: reaudit.activeServerCount,
+          counts: reaudit.counts,
+        }
+      : {
+          grade,
+          score,
+          totalTokensPerTurn,
+          activeServerCount: activeServers.length,
+          counts,
+        },
   };
 }
 
-// Build realistic demo samples dynamically so dummy tokens are never mistaken for real secrets
+function auditMcpConfig(rawInput) {
+  const res = analyzeMcpConfig(rawInput, { includeHardening: false });
+  if (!res.ok) return res;
+  const { _detectedRawSecrets, ...publicResult } = res;
+  return publicResult;
+}
+
+function hardenMcpConfig(rawInput) {
+  const res = analyzeMcpConfig(rawInput, { includeHardening: true });
+  if (!res.ok) return res;
+  return res;
+}
+
+// =============================================================================
+// Native Zero-Dependency Stdio MCP Server Mode (--mcp / mcp)
+// Spec: JSON-RPC 2.0 over newline-delimited stdio
+// =============================================================================
+
+const MCP_FOOTER =
+  `\n---\n` +
+  `MCPCheck v${VERSION} · Interactive diff & visual auditor: ${SITE_URL} · $29 Pro Hardening & CI Policy Kit: ${PRO_URL}`;
+
+const MCP_TOOLS = [
+  {
+    name: "audit_mcp_config",
+    description:
+      "Audit a pasted mcp.json or claude_desktop_config.json string for security vulnerabilities (hardcoded secrets/tokens, unpinned npx/uvx supply-chain RCE risks, dangerous filesystem/shell/DB scopes, unauthenticated HTTP endpoints) and hidden per-turn tool-schema context-token bloat + monthly LLM API cost impact.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        configJson: {
+          type: "string",
+          description: "Raw JSON (or JSONC) contents of mcp.json / claude_desktop_config.json to audit.",
+        },
+      },
+      required: ["configJson"],
+      additionalProperties: false,
+    },
+    annotations: {
+      title: "Audit MCP Config JSON",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: "harden_mcp_config",
+    description:
+      "Generate a hardened mcp.json (extracting inline secrets into ${ENV_VAR} placeholders, pinning floating npx/uvx commands, adding --read-only to DB servers, scoping filesystem paths, disabling shell/docker-socket risks) along with a matching .env.example snippet and before/after score comparison.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        configJson: {
+          type: "string",
+          description: "Raw JSON (or JSONC) contents of mcp.json / claude_desktop_config.json to harden.",
+        },
+      },
+      required: ["configJson"],
+      additionalProperties: false,
+    },
+    annotations: {
+      title: "Harden MCP Config JSON",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: "audit_local_mcp_file",
+    description:
+      "Safely read and audit a local MCP config file (strictly read-only; defaults to checking .mcp.json in cwd, then ./mcp.json, ./.cursor/mcp.json, ./claude_desktop_config.json). Never returns raw secret values — all detected credentials are redacted before returning findings.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        filePath: {
+          type: "string",
+          description:
+            "Optional path to a local MCP JSON config file (supports relative paths and ~/). Omit to auto-discover .mcp.json in cwd.",
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: {
+      title: "Audit Local MCP Config File (Read-Only)",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+];
+
+function formatAuditMarkdown(result, targetLabel, rawSecrets) {
+  const ctxPct = ((result.totalTokensPerTurn / 200000) * 100).toFixed(1);
+  const sonnet = result.burn.models.find((m) => m.id === "claude-sonnet") || result.burn.models[0];
+  const gpt5 = result.burn.models.find((m) => m.id === "gpt-5") || result.burn.models[1];
+  const monthlyM = (result.burn.monthlyTokens / 1_000_000).toFixed(1);
+
+  const lines = [
+    `# MCPCheck Security & Token-Bloat Audit`,
+    "",
+    `- **Target:** \`${targetLabel}\``,
+    `- **Security Score:** **${result.score}/100 (Grade ${result.grade})**`,
+    `- **Findings:** ${result.counts.critical} CRITICAL · ${result.counts.high} HIGH · ${result.counts.medium} MEDIUM`,
+    `- **MCP Servers:** ${result.serverCount} total (${result.activeServerCount} active, ~${result.totalTools} tools)`,
+    `- **Context-Token Bloat:** **${result.totalTokensPerTurn.toLocaleString("en-US")} tokens/turn** (${ctxPct}% of 200k context · ~${monthlyM}M input tok/mo per dev)`,
+    `- **Est. Monthly Cost Impact (1 dev, uncached / 50% cache):**`,
+    `  - ${sonnet.name}: **${formatUsd(sonnet.monthlyUsdUncached)}/mo** (${formatUsd(sonnet.monthlyUsdCached50)}/mo cached · ${formatUsd(sonnet.monthlyUsdUncached * 5)}/mo for 5 devs)`,
+    `  - ${gpt5.name}: **${formatUsd(gpt5.monthlyUsdUncached)}/mo** (${formatUsd(gpt5.monthlyUsdCached50)}/mo cached)`,
+    "",
+    `## Per-Server Context Footprint`,
+    `| Server | Catalog | Tools | Tokens/Turn | Status |`,
+    `| --- | --- | ---: | ---: | --- |`,
+    ...result.servers.map(
+      (s) =>
+        `| \`${escapeMdCell(s.name)}\` | ${escapeMdCell(s.isEstimatedUnknown ? `${s.shortName} (est)` : s.shortName)} | ${s.toolCount} | ${s.tokensPerTurn.toLocaleString("en-US")} | ${s.disabled ? "DISABLED" : s.highestSeverity} |`
+    ),
+    "",
+  ];
+
+  if (result.findings.length === 0) {
+    lines.push(`## Risk Findings`, "", `No security or token-bloat issues found. Clean configuration!`);
+  } else {
+    lines.push(`## Risk Findings (${result.findings.length})`, "");
+    for (const f of result.findings) {
+      lines.push(`- **[${f.severity}] ${f.id} \`${f.serverName}\`:** ${f.title}`);
+      lines.push(`  - *Fix:* ${f.remediation}`);
+    }
+  }
+
+  const rawText = `${lines.join("\n")}${MCP_FOOTER}`;
+  return scrubRawSecrets(rawText, rawSecrets);
+}
+
+function formatHardeningMarkdown(result, rawSecrets) {
+  const savedTokens = Math.max(0, result.totalTokensPerTurn - result.after.totalTokensPerTurn);
+  const lines = [
+    `# MCPCheck Hardened Configuration`,
+    "",
+    `- **Score Improvement:** **${result.score}/100 (${result.grade}) -> ${result.after.score}/100 (${result.after.grade})**`,
+    `- **Active Schema Bloat:** **${result.totalTokensPerTurn.toLocaleString("en-US")} -> ${result.after.totalTokensPerTurn.toLocaleString("en-US")} tok/turn**${savedTokens > 0 ? ` (-${savedTokens.toLocaleString("en-US")} tok/turn saved)` : ""}`,
+    `- **Extracted Env Vars:** ${result.extractedEnvVars.length > 0 ? result.extractedEnvVars.map((v) => `\`${v}\``).join(", ") : "None"}`,
+    `- **Fixes Applied:** ${result.fixes.length}`,
+    "",
+  ];
+
+  if (result.fixes.length > 0) {
+    lines.push(`## Applied Hardening Changes`, "");
+    for (const fix of result.fixes) {
+      lines.push(`- **[${fix.severity}] \`${fix.serverName}\`:** ${fix.summary}`);
+    }
+    lines.push("");
+  }
+
+  if (result.notes.length > 0) {
+    lines.push(`## Further Optimization Tips`, "");
+    for (const note of result.notes) {
+      lines.push(`- ${note}`);
+    }
+    lines.push("");
+  }
+
+  lines.push(
+    `## Hardened \`mcp.json\``,
+    "```json",
+    result.hardenedConfigJson,
+    "```",
+    "",
+    `## Matching \`.env.example\``,
+    "```dotenv",
+    result.envExample.trimEnd(),
+    "```"
+  );
+
+  const rawText = `${lines.join("\n")}${MCP_FOOTER}`;
+  return scrubRawSecrets(rawText, rawSecrets);
+}
+
+function handleMcpToolCall(name, args) {
+  const safeArgs = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+
+  if (name === "audit_mcp_config") {
+    if (typeof safeArgs.configJson !== "string" || !safeArgs.configJson.trim()) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: `Missing required string argument "configJson". Pass the raw contents of mcp.json or claude_desktop_config.json.${MCP_FOOTER}`,
+          },
+        ],
+      };
+    }
+    const analysis = analyzeMcpConfig(safeArgs.configJson, { includeHardening: false });
+    if (!analysis.ok) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Audit error: ${analysis.parseError}${MCP_FOOTER}` }],
+      };
+    }
+    return {
+      content: [
+        {
+          type: "text",
+          text: formatAuditMarkdown(analysis, "pasted mcp.json", analysis._detectedRawSecrets),
+        },
+      ],
+    };
+  }
+
+  if (name === "harden_mcp_config") {
+    if (typeof safeArgs.configJson !== "string" || !safeArgs.configJson.trim()) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: `Missing required string argument "configJson". Pass the raw contents of mcp.json or claude_desktop_config.json.${MCP_FOOTER}`,
+          },
+        ],
+      };
+    }
+    const hardened = hardenMcpConfig(safeArgs.configJson);
+    if (!hardened.ok) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Hardening error: ${hardened.parseError}${MCP_FOOTER}` }],
+      };
+    }
+    return {
+      content: [
+        {
+          type: "text",
+          text: formatHardeningMarkdown(hardened, hardened._detectedRawSecrets),
+        },
+      ],
+    };
+  }
+
+  if (name === "audit_local_mcp_file") {
+    let targetDisplay = "";
+    let absPath = "";
+
+    if (typeof safeArgs.filePath === "string" && safeArgs.filePath.trim()) {
+      const requested = safeArgs.filePath.trim();
+      absPath = path.resolve(expandHome(requested));
+      targetDisplay = requested;
+      if (!fs.existsSync(absPath)) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: `File not found: ${requested} (resolved: ${absPath}). Provide a valid local MCP config path or omit filePath to check .mcp.json in cwd.${MCP_FOOTER}`,
+            },
+          ],
+        };
+      }
+    } else {
+      const discovered = discoverConfigFile();
+      if (!discovered) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: `No local MCP config file found in cwd (${process.cwd()}). Checked: ${AUTO_DISCOVER_PATHS.join(", ")}. Pass "filePath" explicitly to audit a specific file.${MCP_FOOTER}`,
+            },
+          ],
+        };
+      }
+      absPath = discovered.absPath;
+      targetDisplay = `${discovered.displayPath} (read-only local audit)`;
+    }
+
+    let stat;
+    try {
+      stat = fs.statSync(absPath);
+    } catch (err) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Unable to inspect file: ${err.message}${MCP_FOOTER}` }],
+      };
+    }
+
+    if (!stat.isFile()) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Target path is not a regular file: ${targetDisplay}${MCP_FOOTER}` }],
+      };
+    }
+    if (stat.size > 2 * 1024 * 1024) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Refusing to read file larger than 2 MB (${stat.size} bytes).${MCP_FOOTER}` }],
+      };
+    }
+
+    let rawContent;
+    try {
+      rawContent = fs.readFileSync(absPath, "utf8");
+    } catch (err) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Unable to read file: ${err.message}${MCP_FOOTER}` }],
+      };
+    }
+
+    const analysis = analyzeMcpConfig(rawContent, { includeHardening: false });
+    if (!analysis.ok) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Audit error in ${targetDisplay}: ${analysis.parseError}${MCP_FOOTER}` }],
+      };
+    }
+
+    const reportText = formatAuditMarkdown(analysis, targetDisplay, analysis._detectedRawSecrets);
+    return {
+      content: [{ type: "text", text: reportText }],
+    };
+  }
+
+  return null;
+}
+
+function sendJsonRpc(payload) {
+  process.stdout.write(`${JSON.stringify(payload)}\n`);
+}
+
+function runMcpServer() {
+  const rl = readline.createInterface({
+    input: process.stdin,
+    crlfDelay: Infinity,
+  });
+
+  rl.on("line", (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+
+    let msg;
+    try {
+      msg = JSON.parse(trimmed);
+    } catch (err) {
+      sendJsonRpc({
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32700,
+          message: `Parse error: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      });
+      return;
+    }
+
+    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+      if (msg && Object.prototype.hasOwnProperty.call(msg, "id")) {
+        sendJsonRpc({
+          jsonrpc: "2.0",
+          id: msg.id ?? null,
+          error: { code: -32600, message: "Invalid JSON-RPC 2.0 request" },
+        });
+      }
+      return;
+    }
+
+    const hasId = Object.prototype.hasOwnProperty.call(msg, "id") && msg.id !== undefined;
+    const { id, method, params } = msg;
+
+    // Notifications (no id) must never produce a JSON-RPC response
+    if (!hasId) {
+      // notifications/initialized, notifications/cancelled, etc.
+      return;
+    }
+
+    try {
+      if (method === "initialize") {
+        const clientProto =
+          params && typeof params.protocolVersion === "string" ? params.protocolVersion : "";
+        const protocolVersion = SUPPORTED_MCP_PROTOCOLS.has(clientProto) ? clientProto : "2024-11-05";
+        sendJsonRpc({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            protocolVersion,
+            capabilities: {
+              tools: { listChanged: false },
+            },
+            serverInfo: {
+              name: "mcpcheck",
+              version: VERSION,
+            },
+            instructions:
+              "MCPCheck audits and hardens Model Context Protocol (mcp.json) configurations locally with zero network egress and automatic secret redaction.",
+          },
+        });
+        return;
+      }
+
+      if (method === "ping") {
+        sendJsonRpc({ jsonrpc: "2.0", id, result: {} });
+        return;
+      }
+
+      if (method === "tools/list") {
+        sendJsonRpc({
+          jsonrpc: "2.0",
+          id,
+          result: { tools: MCP_TOOLS },
+        });
+        return;
+      }
+
+      if (method === "tools/call") {
+        const toolName = params && typeof params.name === "string" ? params.name : "";
+        const toolArgs = params && typeof params.arguments === "object" ? params.arguments : {};
+        const toolResult = handleMcpToolCall(toolName, toolArgs);
+        if (!toolResult) {
+          sendJsonRpc({
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: `Unknown tool: ${toolName}` },
+          });
+          return;
+        }
+        sendJsonRpc({
+          jsonrpc: "2.0",
+          id,
+          result: toolResult,
+        });
+        return;
+      }
+
+      sendJsonRpc({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32601, message: `Method not found: ${method}` },
+      });
+    } catch (err) {
+      sendJsonRpc({
+        jsonrpc: "2.0",
+        id,
+        error: {
+          code: -32603,
+          message: `Internal error: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      });
+    }
+  });
+
+  rl.on("close", () => {
+    process.exit(0);
+  });
+}
+
+// =============================================================================
+// CLI & GitHub Action Mode
+// =============================================================================
+
 function buildSampleConfig(preset = "bloated") {
   const j = (parts, sep = "_") => parts.join(sep);
 
@@ -1009,7 +1877,6 @@ function buildSampleConfig(preset = "bloated") {
     };
   }
 
-  // Default: Bloated Startup Stack (11 servers, 28.4k tokens/turn)
   return {
     label: "Sample: Bloated Startup Stack (11 servers, 28.4k tokens/turn)",
     json: JSON.stringify(
@@ -1118,16 +1985,20 @@ function formatUsd(amount) {
 
 function printHelp(c) {
   console.log(`
-${c.bold(c.cyan("MCPCheck CLI"))} ${c.dim(`v${VERSION}`)} — Audit mcp.json for security risks & hidden context-token bloat
+${c.bold(c.cyan("MCPCheck"))} ${c.dim(`v${VERSION}`)} — Audit & harden mcp.json via CLI, GitHub Action, or native stdio MCP Server
 
 ${c.bold("USAGE")}
-  mcpcheck [options] [file]
+  mcpcheck --mcp                         Start native JSON-RPC 2.0 stdio MCP Server
+  mcpcheck mcp                           Alias for --mcp
+  mcpcheck [options] [file]              Run local CLI audit
   npx -y github:mayleaf/mcpcheck --sample
   npx -y github:mayleaf/mcpcheck --file .cursor/mcp.json --strict
 
 ${c.bold("OPTIONS")}
+      --mcp              Run as a zero-dependency stdio MCP Server (3 tools:
+                         audit_mcp_config, harden_mcp_config, audit_local_mcp_file)
   -f, --file <path>      Path to mcp.json / claude_desktop_config.json
-                         (auto-discovers ./mcp.json, ./.cursor/mcp.json, ./.mcp.json)
+                         (auto-discovers ./.mcp.json, ./mcp.json, ./.cursor/mcp.json)
       --sample [preset]  Run a demo audit: bloated (default), risky, or hardened
       --strict           Exit with code 1 if any CRITICAL issues exist (for CI)
       --fail-on-high     Exit with code 1 if any CRITICAL or HIGH issues exist
@@ -1141,12 +2012,14 @@ ${c.bold("OPTIONS")}
 ${c.bold("LINKS")}
   Web Auditor (100% local) : ${SITE_URL}
   Pro Hardening & CI Kit   : ${PRO_URL}
-  LLM Cost Router (TokenCut): ${TOKENCUT_URL}
+  GitHub Repository        : ${REPO_URL}
+  Mayleaf DevSuite         : TokenCut (${TOKENCUT_URL}) · AIActKit (${AIACTKIT_URL}) · LLMsReady (${LLMSREADY_URL})
 `);
 }
 
 function parseCliArgs(argv) {
   const opts = {
+    mcp: false,
     file: null,
     sample: false,
     samplePreset: "bloated",
@@ -1163,7 +2036,9 @@ function parseCliArgs(argv) {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "-h" || arg === "--help") {
+    if (arg === "--mcp" || (i === 0 && arg === "mcp")) {
+      opts.mcp = true;
+    } else if (arg === "-h" || arg === "--help") {
       opts.help = true;
     } else if (arg === "-v" || arg === "--version") {
       opts.version = true;
@@ -1273,7 +2148,6 @@ function renderReport(result, sourceLabel, opts, c) {
       `${c.dim(`(${result.serverCount} servers · ~${result.totalTools} tools · ${((result.totalTokensPerTurn / 200000) * 100).toFixed(1)}% of 200k ctx)`)}`
   );
 
-  // Per-server breakdown
   console.log("");
   console.log(c.bold("SERVER CONTEXT FOOTPRINT (sorted by tokens/turn)"));
   console.log(hr);
@@ -1301,7 +2175,6 @@ function renderReport(result, sourceLabel, opts, c) {
     );
   }
 
-  // Monthly waste estimate
   const monthlyM = (result.burn.monthlyTokens / 1_000_000).toFixed(1);
   console.log("");
   console.log(
@@ -1318,7 +2191,6 @@ function renderReport(result, sourceLabel, opts, c) {
     );
   }
 
-  // Findings
   console.log("");
   if (result.findings.length === 0) {
     console.log(c.green(c.bold("✓ No security or token-bloat issues found. Clean configuration!")));
@@ -1337,7 +2209,6 @@ function renderReport(result, sourceLabel, opts, c) {
     }
   }
 
-  // Strict / gate notice if applicable
   if (opts.strict || opts.failOnHigh || opts.maxTokens !== null) {
     const reasons = getGateFailureReasons(result, opts);
     console.log("");
@@ -1348,7 +2219,6 @@ function renderReport(result, sourceLabel, opts, c) {
     }
   }
 
-  // Direct links & next steps
   console.log("");
   console.log(hr);
   console.log(`${c.bold("Next steps & tools:")}`);
@@ -1446,9 +2316,7 @@ function writeGitHubStepSummary(result, sourceLabel, gateReasons) {
   }
 
   md.push("");
-  md.push(
-    `---`
-  );
+  md.push(`---`);
   md.push(
     `Audited with **[MCPCheck](${SITE_URL})** · [1-Click Hardening Diff & Pro Kit ($29)](${PRO_URL}) · [Optimize LLM API Bill with TokenCut](${TOKENCUT_URL})`
   );
@@ -1475,6 +2343,11 @@ function main() {
     console.error(c.red(`Error: ${opts.error}`));
     console.error(`Run "mcpcheck --help" for usage.`);
     process.exit(2);
+  }
+
+  if (opts.mcp) {
+    runMcpServer();
+    return;
   }
 
   if (opts.version) {
@@ -1511,9 +2384,9 @@ function main() {
     const discovered = discoverConfigFile();
     if (!discovered) {
       console.error(
-        c.yellow("No MCP config found in current directory (checked ./mcp.json, ./.cursor/mcp.json, ./.mcp.json).")
+        c.yellow("No MCP config found in current directory (checked ./.mcp.json, ./mcp.json, ./.cursor/mcp.json).")
       );
-      console.error(`Pass ${c.bold("--file <path>")} or run ${c.bold("--sample")} for an instant demo audit.`);
+      console.error(`Pass ${c.bold("--file <path>")}, run ${c.bold("--sample")}, or start stdio MCP server with ${c.bold("--mcp")}.`);
       process.exit(2);
     }
     rawContent = fs.readFileSync(discovered.absPath, "utf8");
@@ -1548,6 +2421,8 @@ function main() {
             webAuditor: SITE_URL,
             proKit: PRO_URL,
             tokenCut: TOKENCUT_URL,
+            aiActKit: AIACTKIT_URL,
+            llmsReady: LLMSREADY_URL,
           },
         },
         null,

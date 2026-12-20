@@ -1,13 +1,15 @@
 {
   "name": "mcpcheck",
-  "version": "0.2.0",
-  "description": "Zero-dependency CLI & GitHub Action to audit mcp.json for hardcoded secrets, unpinned npx supply-chain risks, and hidden LLM context-token bloat",
+  "version": "0.3.0",
+  "mcpName": "io.github.mayleaf/mcpcheck",
+  "description": "Zero-dependency stdio MCP Server, CLI & GitHub Action to audit and harden mcp.json for hardcoded secrets, unpinned npx supply-chain risks, and hidden LLM context-token bloat",
   "type": "module",
   "bin": {
     "mcpcheck": "./bin/mcpcheck.mjs"
   },
   "files": [
     "bin/mcpcheck.mjs",
+    "server.json",
     "action.yml",
     "README.md",
     "LICENSE"
@@ -17,7 +19,9 @@
   },
   "keywords": [
     "mcp",
+    "mcp-server",
     "model-context-protocol",
+    "security",
     "ai-security",
     "claude",
     "cursor",

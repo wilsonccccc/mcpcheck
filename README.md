@@ -1,37 +1,85 @@
-# MCPCheck CLI & GitHub Action
+# MCPCheck — Stdio MCP Server, CLI & GitHub Action
 
 [![MCPCheck](https://mcpcheck-phi.vercel.app/api/badge?score=96&tokens=1200)](https://mcpcheck-phi.vercel.app)
-[![Version](https://img.shields.io/badge/version-v0.2.0-0ea5e9.svg)](https://github.com/mayleaf/mcpcheck/releases/tag/v0.2.0)
+[![Version](https://img.shields.io/badge/version-v0.3.0-0ea5e9.svg)](https://github.com/mayleaf/mcpcheck/releases/tag/v0.3.0)
+[![MCP Server](https://img.shields.io/badge/MCP-stdio%20server-06b6d4.svg)](#install-as-an-mcp-server-claude-code--cursor--claude-desktop)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18-339933.svg)](https://nodejs.org)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-6366f1.svg)](#)
 
-**Zero-dependency Node.js CLI & drop-in GitHub Action to audit any `mcp.json` (Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity) for security risks & hidden LLM context-token bloat.**
+**Zero-dependency Node.js stdio MCP Server, CLI & drop-in GitHub Action that audits and hardens OTHER MCP server configurations (`mcp.json`, `.mcp.json`, `claude_desktop_config.json`) for leaked secrets, unpinned `npx`/`uvx` supply-chain risks, over-privileged scopes, and hidden LLM context-token bloat.**
 
-Runs **100% locally** — your `mcp.json` and credentials never leave your machine or CI runner.
+Runs **100% locally** with pure Node.js >=18 stdlib — your `mcp.json` and credentials never leave your machine or CI runner, and detected secrets are always redacted in tool outputs.
 
-- **Web Auditor (100% client-side + visual diff & SVG badges):** https://mcpcheck-phi.vercel.app
+- **Web Auditor (100% browser-local + visual diff & SVG badges):** https://mcpcheck-phi.vercel.app
 - **Pro Hardening & CI Policy Kit ($29 one-time):** https://mcpcheck-phi.vercel.app/pro
-- **TokenCut — LLM API Cost Calculator & Router Kit ($19):** https://tokencut-beta.vercel.app ([GitHub](https://github.com/mayleaf/tokencut))
-- **AIActKit — EU AI Act Art. 50 + Korea AI Basic Act 2027 Compliance Kit ($39):** https://aiactkit-two.vercel.app ([GitHub](https://github.com/mayleaf/aiactkit))
 
 ---
 
-## Live README Badge Showcase
+## Install as an MCP Server (Claude Code / Cursor / Claude Desktop)
 
-Add a live MCPCheck audit badge to your repository README (color-coded by score: emerald `>=85`, amber `>=65`, rose `<65`):
+Run MCPCheck directly inside your AI coding client so your assistant can audit and harden any `mcp.json` on demand.
 
-![MCPCheck](https://mcpcheck-phi.vercel.app/api/badge?score=96&tokens=1200)
-![MCPCheck Amber](https://mcpcheck-phi.vercel.app/api/badge?score=72&tokens=8400)
-![MCPCheck Rose](https://mcpcheck-phi.vercel.app/api/badge?score=38&tokens=28400)
+### 1-Click `mcp.json` / `claude_desktop_config.json` Snippet
 
-```markdown
-[![MCPCheck Audit](https://mcpcheck-phi.vercel.app/api/badge?score=96&tokens=1200)](https://mcpcheck-phi.vercel.app)
+Add this to `.mcp.json` (Claude Code), `.cursor/mcp.json` (Cursor), `~/.codeium/windsurf/mcp_config.json` (Windsurf), or `claude_desktop_config.json` (Claude Desktop):
+
+```json
+{
+  "mcpServers": {
+    "mcpcheck": {
+      "command": "npx",
+      "args": ["-y", "github:mayleaf/mcpcheck", "--mcp"]
+    }
+  }
+}
+```
+
+### Claude Code One-Liner
+
+```bash
+claude mcp add mcpcheck -- npx -y github:mayleaf/mcpcheck --mcp
+```
+
+### Exposed MCP Tools (Zero Dependencies · Read-Only · Redacted Secrets)
+
+| Tool | Arguments | What It Does |
+| --- | --- | --- |
+| `audit_mcp_config` | `{ "configJson": "<string>" }` | Audits a pasted `mcp.json` / `claude_desktop_config.json` string and returns security score (0–100, Grade A+–F), risk findings (unpinned `npx`, hardcoded secrets/tokens, shell/filesystem/DB scopes, unauthenticated remote HTTP), estimated tool-definition context-token bloat/turn, and monthly LLM cost impact. |
+| `harden_mcp_config` | `{ "configJson": "<string>" }` | Generates a hardened `mcp.json` (extracting inline secrets into `${ENV_VAR}` placeholders, pinning floating `npx`/`uvx` packages, adding `--read-only` to DB servers, scoping filesystem paths, disabling shell/docker-socket risks) plus a matching `.env.example` snippet and before/after score comparison. |
+| `audit_local_mcp_file` | `{ "filePath"?: "<string>" }` | Strictly read-only local config audit (defaults to checking `.mcp.json` in cwd, then `./mcp.json`, `./.cursor/mcp.json`, `./claude_desktop_config.json`). **Never exfiltrates raw secret values** — all detected credentials are redacted before returning findings. |
+
+MCPCheck implements spec-compliant JSON-RPC 2.0 over newline-delimited stdio (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`, `ping`) and ships with an Official MCP Registry [`server.json`](./server.json) manifest (`io.github.mayleaf/mcpcheck`).
+
+---
+
+## CLI Quickstart
+
+Run an instant demo audit (no installation required):
+
+```bash
+npx -y github:mayleaf/mcpcheck --sample
+```
+
+Audit your local Cursor / Claude / Windsurf config:
+
+```bash
+# Explicit file path
+npx -y github:mayleaf/mcpcheck --file .cursor/mcp.json
+
+# Or auto-discover ./.mcp.json, ./mcp.json, ./.cursor/mcp.json, or ./claude_desktop_config.json
+npx -y github:mayleaf/mcpcheck
+
+# Fail CI on CRITICAL or HIGH findings (and cap token bloat at 10k tok/turn)
+npx -y github:mayleaf/mcpcheck --file .mcp.json --fail-on-high --max-tokens 10000
+
+# Start native stdio MCP server mode
+npx -y github:mayleaf/mcpcheck --mcp
 ```
 
 ---
 
-## GitHub Action (`mayleaf/mcpcheck@v0.2.0`)
+## GitHub Action (`mayleaf/mcpcheck@v0.3.0`)
 
 Zero-install composite action — drop it straight into `.github/workflows/mcpcheck.yml` to audit MCP configs on every PR and emit a rich **GitHub Step Summary** (`$GITHUB_STEP_SUMMARY`) with security findings, schema token bloat, monthly LLM burn, and a live badge:
 
@@ -57,7 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: mayleaf/mcpcheck@v0.2.0
+      - uses: mayleaf/mcpcheck@v0.3.0
         with:
           config: .mcp.json
           fail-on-high: 'true'
@@ -80,25 +128,16 @@ jobs:
 
 ---
 
-## CLI Quickstart
+## Live README Badge Showcase
 
-Run an instant demo audit (no installation required):
+Add a live MCPCheck audit badge to your repository README (color-coded by score: emerald `>=85`, amber `>=65`, rose `<65`):
 
-```bash
-npx -y github:mayleaf/mcpcheck --sample
-```
+![MCPCheck](https://mcpcheck-phi.vercel.app/api/badge?score=96&tokens=1200)
+![MCPCheck Amber](https://mcpcheck-phi.vercel.app/api/badge?score=72&tokens=8400)
+![MCPCheck Rose](https://mcpcheck-phi.vercel.app/api/badge?score=38&tokens=28400)
 
-Audit your local Cursor / Claude / Antigravity config:
-
-```bash
-# Explicit file path
-npx -y github:mayleaf/mcpcheck --file .cursor/mcp.json
-
-# Or auto-discover ./mcp.json, ./.cursor/mcp.json, or ./.mcp.json
-npx -y github:mayleaf/mcpcheck
-
-# Fail CI on CRITICAL or HIGH findings (and cap token bloat at 10k tok/turn)
-npx -y github:mayleaf/mcpcheck --file .mcp.json --fail-on-high --max-tokens 10000
+```markdown
+[![MCPCheck Audit](https://mcpcheck-phi.vercel.app/api/badge?score=96&tokens=1200)](https://mcpcheck-phi.vercel.app)
 ```
 
 ---
@@ -106,9 +145,9 @@ npx -y github:mayleaf/mcpcheck --file .mcp.json --fail-on-high --max-tokens 1000
 ## What MCPCheck Audits
 
 ### 1. Security Vulnerabilities (`CRITICAL` / `HIGH` / `MEDIUM`)
-- **Hardcoded secrets & credentials** in `env`, CLI `args`, and remote `headers` (`ghp_`, `github_pat_`, `sk_live_`, `sk-ant-`, `xoxb-`, `AKIA`, `sbp_`, `ntn_`, `lin_api_`, `figd_`, `sntrys_`, `fc-`, `pat-`, `postgres://user:pass@`, `Bearer ...`).
+- **Hardcoded secrets & credentials** in `env`, CLI `args`, and remote `headers` (`ghp_`, `github_pat_`, `glpat-`, `sk_live_`, `sk-ant-`, `AIza`, `xoxb-`, `AKIA`, `sbp_`, `ntn_`, `lin_api_`, `figd_`, `sntrys_`, `fc-`, `pat-`, `napi_`, `shpat_`, `postgres://user:pass@`, `Bearer ...`).
 - **Unpinned `npx -y` / `uvx` packages** (supply-chain RCE risk when floating versions silently pull unreviewed registry updates on every IDE startup).
-- **Over-privileged local access**: root/home filesystem mounts (`/`, `~`, `$HOME`, `/Users/<user>`), host Docker socket (`/var/run/docker.sock`), unrestricted shell/exec MCP servers, and writable DB/Kubernetes servers missing `--read-only`.
+- **Over-privileged local access**: root/home filesystem mounts (`/`, `~`, `$HOME`, `/Users/<user>`), host Docker socket (`/var/run/docker.sock`), unrestricted shell/exec MCP servers, risky flags (`--allow-all`, `--no-sandbox`, `--dangerously-skip-permissions`), and writable DB/Kubernetes servers missing `--read-only`.
 - **Insecure remote MCP endpoints**: unencrypted `http://` remote URLs and remote servers missing `Authorization` headers.
 - **Duplicate & overlapping servers**: duplicate JSON keys, duplicate package targets, and running both Playwright + Puppeteer MCP simultaneously.
 
@@ -130,15 +169,14 @@ Every enabled MCP server injects its entire JSON `tools/list` schema into **ever
 | Neon (`@neondatabase/mcp-server-neon`) | 21 | 3,150 |
 | *+ 25 more servers (HubSpot, Notion, Datadog, Vercel, Slack, Stripe, Redis, Linear, Docker, Confluence, Shopify, Sentry, Puppeteer, Figma, Firecrawl, Git, Google Drive, Filesystem, Memory, Postgres, Brave Search, SQLite, Fetch, Sequential Thinking, Context7)* | — | *420 – 2,950* |
 
-MCPCheck converts total schema overhead into **monthly USD burn** across Claude Sonnet 4.5/5.5, GPT-5/4.1, Gemini 2.5/3 Pro, and Claude Opus 4.5 (both uncached and 50% prompt-cached, per developer and per 5-dev team).
-
 ---
 
 ## CLI Options
 
 | Flag | Description |
 | --- | --- |
-| `-f, --file <path>` | Path to `mcp.json` or `claude_desktop_config.json`. Omit to auto-discover `./mcp.json`, `./.cursor/mcp.json`, or `./.mcp.json`. |
+| `--mcp` / `mcp` | Start native JSON-RPC 2.0 stdio MCP Server (`audit_mcp_config`, `harden_mcp_config`, `audit_local_mcp_file`). |
+| `-f, --file <path>` | Path to `mcp.json` or `claude_desktop_config.json`. Omit to auto-discover `./.mcp.json`, `./mcp.json`, `./.cursor/mcp.json`. |
 | `--sample [preset]` | Run a built-in demo audit: `bloated` (default, 11 servers), `risky`, or `hardened`. |
 | `--strict` | Exit with code `1` if any `CRITICAL` security issues are found. |
 | `--fail-on-high` | Exit with code `1` if any `CRITICAL` or `HIGH` security issues are found. |
@@ -151,16 +189,14 @@ MCPCheck converts total schema overhead into **monthly USD burn** across Claude 
 
 ---
 
-## AI Engineering Suite & Pro Kit
+## Mayleaf DevSuite — 4-App AI Engineering Toolkit
 
-- **MCPCheck Web Auditor (free, 100% browser-local):** https://mcpcheck-phi.vercel.app
-  Paste any `mcp.json` for an A+ to F grade, live README/PR badges, visual before/after hardened diff, and browse all 36 server hardening guides.
-- **MCPCheck Pro Hardening & CI Policy Kit ($29 one-time):** https://mcpcheck-phi.vercel.app/pro
-  Unlock full 1-click hardened `mcp.json` + `.env.example` export, organization-wide GitHub Action policy templates, and an engineering Team MCP Security Policy playbook.
-- **TokenCut — LLM API Cost Calculator & Router Kit ($19):** https://tokencut-beta.vercel.app · https://github.com/mayleaf/tokencut
-  Once you trim hidden MCP schema bloat, optimize the rest of your LLM API spend across 22 frontier and budget models with 70/30 smart routing.
-- **AIActKit — EU AI Act Art. 50 + Korea AI Basic Act 2027 Compliance Kit ($39):** https://aiactkit-two.vercel.app · https://github.com/mayleaf/aiactkit
-  Classify AI risk tiers, generate transparency notices, and ship audit-ready EU AI Act & Korea AI Basic Act 2027 compliance packs.
+| Product | What It Solves | Live Web App | GitHub | Pro Kit |
+| --- | --- | --- | --- | --- |
+| **MCPCheck** | Audit & harden `mcp.json` for leaked secrets, unpinned `npx` risks, and hidden tool-schema token bloat (Stdio MCP Server + CLI + Action) | [mcpcheck-phi.vercel.app](https://mcpcheck-phi.vercel.app) | [mayleaf/mcpcheck](https://github.com/mayleaf/mcpcheck) | [$29 Pro Kit](https://mcpcheck-phi.vercel.app/pro) |
+| **TokenCut** | Compare 22 frontier & budget LLM APIs and cut monthly spend 40–80% with 70/30 smart routing | [tokencut-beta.vercel.app](https://tokencut-beta.vercel.app) | [mayleaf/tokencut](https://github.com/mayleaf/tokencut) | [$19 Router Kit](https://tokencut-beta.vercel.app/pro) |
+| **AIActKit** | Classify AI risk tiers & ship EU AI Act Art. 50 + Korea AI Basic Act 2027 compliance packs | [aiactkit-two.vercel.app](https://aiactkit-two.vercel.app) | [mayleaf/aiactkit](https://github.com/mayleaf/aiactkit) | [$39 Compliance Kit](https://aiactkit-two.vercel.app/pro) |
+| **LLMsReady** | Live GEO, `llms.txt` spec validator & 14-bot AI crawler readiness auditor for AI search | [llmsready.vercel.app](https://llmsready.vercel.app) | [mayleaf/llmsready](https://github.com/mayleaf/llmsready) | [$29 GEO Kit](https://llmsready.vercel.app/pro) |
 
 ## License
 

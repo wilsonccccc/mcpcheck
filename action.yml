@@ -1,5 +1,5 @@
 name: "MCPCheck — MCP Security & Token-Bloat Audit"
-description: "Zero-install composite GitHub Action to audit mcp.json for leaked secrets, unpinned npx/uvx risks, and hidden context-token bloat."
+description: "Zero-install composite GitHub Action & stdio MCP server to audit mcp.json for leaked secrets, unpinned npx/uvx risks, and hidden context-token bloat."
 author: "mayleaf"
 branding:
   icon: "shield"
