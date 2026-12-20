@@ -12,7 +12,8 @@ Runs **100% locally** — your `mcp.json` and credentials never leave your machi
 
 - **Web Auditor (100% client-side + visual diff & SVG badges):** https://mcpcheck-phi.vercel.app
 - **Pro Hardening & CI Policy Kit ($29 one-time):** https://mcpcheck-phi.vercel.app/pro
-- **Cut the rest of your LLM API bill (TokenCut):** https://tokencut-beta.vercel.app
+- **TokenCut — LLM API Cost Calculator & Router Kit ($19):** https://tokencut-beta.vercel.app ([GitHub](https://github.com/mayleaf/tokencut))
+- **AIActKit — EU AI Act Art. 50 + Korea AI Basic Act 2027 Compliance Kit ($39):** https://aiactkit-two.vercel.app ([GitHub](https://github.com/mayleaf/aiactkit))
 
 ---
 
@@ -111,23 +112,23 @@ npx -y github:mayleaf/mcpcheck --file .mcp.json --fail-on-high --max-tokens 1000
 - **Insecure remote MCP endpoints**: unencrypted `http://` remote URLs and remote servers missing `Authorization` headers.
 - **Duplicate & overlapping servers**: duplicate JSON keys, duplicate package targets, and running both Playwright + Puppeteer MCP simultaneously.
 
-### 2. Hidden Context-Token Bloat (26-Server Dataset)
+### 2. Hidden Context-Token Bloat (36-Server Dataset)
 Every enabled MCP server injects its entire JSON `tools/list` schema into **every single LLM turn** — even when untouched.
 
 | MCP Server | Tools | Est. Tokens / Turn |
 | --- | ---: | ---: |
 | AWS (`awslabs.core-mcp-server`) | 28 | 4,600 |
 | GitHub (`@modelcontextprotocol/server-github`) | 26 | 4,400 |
+| Atlassian (`@atlassian/mcp-server`) | 26 | 4,100 |
 | Playwright (`@playwright/mcp`) | 25 | 3,850 |
+| Cloudflare (`@cloudflare/mcp-server-cloudflare`) | 24 | 3,700 |
+| GitLab (`@modelcontextprotocol/server-gitlab`) | 22 | 3,600 |
 | Kubernetes (`mcp-server-kubernetes`) | 22 | 3,500 |
 | Supabase (`@supabase/mcp-server-supabase`) | 24 | 3,400 |
+| MongoDB (`mongodb-mcp-server`) | 23 | 3,350 |
 | Jira (`mcp-atlassian`) | 21 | 3,250 |
-| HubSpot (`@hubspot/mcp-server`) | 19 | 2,950 |
-| Notion (`@notionhq/notion-mcp-server`) | 19 | 2,800 |
-| Datadog (`@datadog/mcp-server`) | 18 | 2,750 |
-| Slack (`@modelcontextprotocol/server-slack`) | 18 | 2,650 |
-| Stripe (`@stripe/mcp`) | 18 | 2,500 |
-| *+ 15 more servers (Linear, Docker, Confluence, Sentry, Puppeteer, Figma, Firecrawl, Git, Google Drive, Filesystem, Memory, Postgres, Brave Search, SQLite, Fetch)* | — | *550 – 2,400* |
+| Neon (`@neondatabase/mcp-server-neon`) | 21 | 3,150 |
+| *+ 25 more servers (HubSpot, Notion, Datadog, Vercel, Slack, Stripe, Redis, Linear, Docker, Confluence, Shopify, Sentry, Puppeteer, Figma, Firecrawl, Git, Google Drive, Filesystem, Memory, Postgres, Brave Search, SQLite, Fetch, Sequential Thinking, Context7)* | — | *420 – 2,950* |
 
 MCPCheck converts total schema overhead into **monthly USD burn** across Claude Sonnet 4.5/5.5, GPT-5/4.1, Gemini 2.5/3 Pro, and Claude Opus 4.5 (both uncached and 50% prompt-cached, per developer and per 5-dev team).
 
@@ -150,14 +151,16 @@ MCPCheck converts total schema overhead into **monthly USD burn** across Claude 
 
 ---
 
-## Ecosystem & Pro Kit
+## AI Engineering Suite & Pro Kit
 
-- **Interactive Web Auditor (free, 100% browser-local):** https://mcpcheck-phi.vercel.app
-  Paste any `mcp.json` for an A+ to F grade, live README/PR badges, visual before/after hardened diff, and browse all 26 server hardening guides.
+- **MCPCheck Web Auditor (free, 100% browser-local):** https://mcpcheck-phi.vercel.app
+  Paste any `mcp.json` for an A+ to F grade, live README/PR badges, visual before/after hardened diff, and browse all 36 server hardening guides.
 - **MCPCheck Pro Hardening & CI Policy Kit ($29 one-time):** https://mcpcheck-phi.vercel.app/pro
   Unlock full 1-click hardened `mcp.json` + `.env.example` export, organization-wide GitHub Action policy templates, and an engineering Team MCP Security Policy playbook.
-- **TokenCut — LLM Cost & 70/30 Routing Calculator:** https://tokencut-beta.vercel.app
-  Once you trim hidden MCP schema bloat, optimize the rest of your LLM API spend across 22 frontier and budget models.
+- **TokenCut — LLM API Cost Calculator & Router Kit ($19):** https://tokencut-beta.vercel.app · https://github.com/mayleaf/tokencut
+  Once you trim hidden MCP schema bloat, optimize the rest of your LLM API spend across 22 frontier and budget models with 70/30 smart routing.
+- **AIActKit — EU AI Act Art. 50 + Korea AI Basic Act 2027 Compliance Kit ($39):** https://aiactkit-two.vercel.app · https://github.com/mayleaf/aiactkit
+  Classify AI risk tiers, generate transparency notices, and ship audit-ready EU AI Act & Korea AI Basic Act 2027 compliance packs.
 
 ## License
 
