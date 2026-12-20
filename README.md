@@ -1,22 +1,85 @@
-# MCPCheck CLI
+# MCPCheck CLI & GitHub Action
 
-[![Version](https://img.shields.io/badge/version-v0.1.0-0ea5e9.svg)](https://github.com/mayleaf/mcpcheck/releases/tag/v0.1.0)
+[![MCPCheck](https://mcpcheck-phi.vercel.app/api/badge?score=96&tokens=1200)](https://mcpcheck-phi.vercel.app)
+[![Version](https://img.shields.io/badge/version-v0.2.0-0ea5e9.svg)](https://github.com/mayleaf/mcpcheck/releases/tag/v0.2.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18-339933.svg)](https://nodejs.org)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-6366f1.svg)](#)
-[![Web Auditor](https://img.shields.io/badge/web%20app-mcpcheck--phi.vercel.app-0f172a.svg)](https://mcpcheck-phi.vercel.app)
 
-**Zero-dependency Node.js CLI to audit any local `mcp.json` (Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity) for security risks & hidden LLM context-token bloat.**
+**Zero-dependency Node.js CLI & drop-in GitHub Action to audit any `mcp.json` (Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity) for security risks & hidden LLM context-token bloat.**
 
-Runs **100% locally** — your `mcp.json` and credentials never leave your machine.
+Runs **100% locally** — your `mcp.json` and credentials never leave your machine or CI runner.
 
-- **Web Auditor (100% client-side + visual diff):** https://mcpcheck-phi.vercel.app
+- **Web Auditor (100% client-side + visual diff & SVG badges):** https://mcpcheck-phi.vercel.app
 - **Pro Hardening & CI Policy Kit ($29 one-time):** https://mcpcheck-phi.vercel.app/pro
 - **Cut the rest of your LLM API bill (TokenCut):** https://tokencut-beta.vercel.app
 
 ---
 
-## Quickstart
+## Live README Badge Showcase
+
+Add a live MCPCheck audit badge to your repository README (color-coded by score: emerald `>=85`, amber `>=65`, rose `<65`):
+
+![MCPCheck](https://mcpcheck-phi.vercel.app/api/badge?score=96&tokens=1200)
+![MCPCheck Amber](https://mcpcheck-phi.vercel.app/api/badge?score=72&tokens=8400)
+![MCPCheck Rose](https://mcpcheck-phi.vercel.app/api/badge?score=38&tokens=28400)
+
+```markdown
+[![MCPCheck Audit](https://mcpcheck-phi.vercel.app/api/badge?score=96&tokens=1200)](https://mcpcheck-phi.vercel.app)
+```
+
+---
+
+## GitHub Action (`mayleaf/mcpcheck@v0.2.0`)
+
+Zero-install composite action — drop it straight into `.github/workflows/mcpcheck.yml` to audit MCP configs on every PR and emit a rich **GitHub Step Summary** (`$GITHUB_STEP_SUMMARY`) with security findings, schema token bloat, monthly LLM burn, and a live badge:
+
+```yaml
+name: MCPCheck Security & Token-Bloat Gate
+
+on:
+  pull_request:
+    paths:
+      - "**/*mcp*.json"
+      - ".cursor/mcp.json"
+      - ".mcp.json"
+      - "claude_desktop_config.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mcp-audit:
+    name: Audit MCP Configs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mayleaf/mcpcheck@v0.2.0
+        with:
+          config: .mcp.json
+          fail-on-high: 'true'
+          max-tokens: '10000'
+```
+
+### Action Inputs
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `config` | `""` (auto-discover) | Path to `mcp.json`, `.mcp.json`, `.cursor/mcp.json`, or `claude_desktop_config.json`. |
+| `fail-on-critical` | `'true'` | Fail the workflow if any `CRITICAL` security findings exist. |
+| `fail-on-high` | `'false'` | Fail the workflow if any `CRITICAL` or `HIGH` findings exist (e.g. unpinned `npx -y`). |
+| `max-tokens` | `""` | Optional max schema tokens/turn budget (e.g. `'10000'`). Fails when exceeded. |
+| `sample` | `""` | Optional built-in preset (`bloated`, `risky`, or `hardened`) for smoke testing. |
+
+### Action Outputs
+
+`grade`, `score`, `tokens-per-turn`, `critical-count`, `high-count`, `medium-count`, and `badge-url`.
+
+---
+
+## CLI Quickstart
 
 Run an instant demo audit (no installation required):
 
@@ -33,8 +96,8 @@ npx -y github:mayleaf/mcpcheck --file .cursor/mcp.json
 # Or auto-discover ./mcp.json, ./.cursor/mcp.json, or ./.mcp.json
 npx -y github:mayleaf/mcpcheck
 
-# Fail CI on CRITICAL security findings
-npx -y github:mayleaf/mcpcheck --file .cursor/mcp.json --strict
+# Fail CI on CRITICAL or HIGH findings (and cap token bloat at 10k tok/turn)
+npx -y github:mayleaf/mcpcheck --file .mcp.json --fail-on-high --max-tokens 10000
 ```
 
 ---
@@ -76,8 +139,10 @@ MCPCheck converts total schema overhead into **monthly USD burn** across Claude 
 | --- | --- |
 | `-f, --file <path>` | Path to `mcp.json` or `claude_desktop_config.json`. Omit to auto-discover `./mcp.json`, `./.cursor/mcp.json`, or `./.mcp.json`. |
 | `--sample [preset]` | Run a built-in demo audit: `bloated` (default, 11 servers), `risky`, or `hardened`. |
-| `--strict` | Exit with code `1` if any `CRITICAL` security issues are found (ideal for CI). |
-| `--max-tokens <n>` | Combined with `--strict`, also fail CI if total tokens/turn exceed `<n>`. |
+| `--strict` | Exit with code `1` if any `CRITICAL` security issues are found. |
+| `--fail-on-high` | Exit with code `1` if any `CRITICAL` or `HIGH` security issues are found. |
+| `--max-tokens <n>` | Exit with code `1` if total schema tokens/turn exceed `<n>`. |
+| `--github-summary` | Write Markdown summary & outputs to `$GITHUB_STEP_SUMMARY` and `$GITHUB_OUTPUT`. |
 | `--json` | Print machine-readable JSON output for CI pipelines or custom dashboards. |
 | `--no-color` | Disable ANSI colors (also respects `NO_COLOR=1`). |
 | `-v, --version` | Print CLI version. |
@@ -85,48 +150,10 @@ MCPCheck converts total schema overhead into **monthly USD burn** across Claude 
 
 ---
 
-## GitHub Actions CI Integration
-
-Drop this workflow into `.github/workflows/mcpcheck.yml` to block PRs that introduce leaked MCP secrets, root mounts, plaintext HTTP endpoints, or runaway context-token bloat:
-
-```yaml
-name: MCPCheck Security & Token-Bloat Gate
-
-on:
-  pull_request:
-    paths:
-      - "**/*mcp*.json"
-      - ".cursor/mcp.json"
-      - ".mcp.json"
-      - "claude_desktop_config.json"
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  mcp-audit:
-    name: Audit MCP Configs
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Run MCPCheck (strict mode)
-        run: npx -y github:mayleaf/mcpcheck --file .cursor/mcp.json --strict --max-tokens 10000
-```
-
----
-
 ## Ecosystem & Pro Kit
 
 - **Interactive Web Auditor (free, 100% browser-local):** https://mcpcheck-phi.vercel.app
-  Paste any `mcp.json` for an A+ to F grade, visual before/after hardened diff, and browse all 26 server hardening guides.
+  Paste any `mcp.json` for an A+ to F grade, live README/PR badges, visual before/after hardened diff, and browse all 26 server hardening guides.
 - **MCPCheck Pro Hardening & CI Policy Kit ($29 one-time):** https://mcpcheck-phi.vercel.app/pro
   Unlock full 1-click hardened `mcp.json` + `.env.example` export, organization-wide GitHub Action policy templates, and an engineering Team MCP Security Policy playbook.
 - **TokenCut — LLM Cost & 70/30 Routing Calculator:** https://tokencut-beta.vercel.app

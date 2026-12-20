@@ -1,13 +1,14 @@
 {
   "name": "mcpcheck",
-  "version": "0.1.0",
-  "description": "Zero-dependency CLI to audit mcp.json for hardcoded secrets, unpinned npx supply-chain risks, and hidden LLM context-token bloat",
+  "version": "0.2.0",
+  "description": "Zero-dependency CLI & GitHub Action to audit mcp.json for hardcoded secrets, unpinned npx supply-chain risks, and hidden LLM context-token bloat",
   "type": "module",
   "bin": {
     "mcpcheck": "./bin/mcpcheck.mjs"
   },
   "files": [
     "bin/mcpcheck.mjs",
+    "action.yml",
     "README.md",
     "LICENSE"
   ],
@@ -24,7 +25,8 @@
     "cli",
     "developer-tools",
     "token-bloat",
-    "mcp-json"
+    "mcp-json",
+    "github-action"
   ],
   "homepage": "https://mcpcheck-phi.vercel.app",
   "repository": {

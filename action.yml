@@ -1,0 +1,83 @@
+name: "MCPCheck — MCP Security & Token-Bloat Audit"
+description: "Zero-install composite GitHub Action to audit mcp.json for leaked secrets, unpinned npx/uvx risks, and hidden context-token bloat."
+author: "mayleaf"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  config:
+    description: "Path to mcp.json / .mcp.json / .cursor/mcp.json (leave blank to auto-discover)"
+    required: false
+    default: ""
+  fail-on-critical:
+    description: "Fail the workflow if any CRITICAL security findings are detected ('true' or 'false')"
+    required: false
+    default: "true"
+  fail-on-high:
+    description: "Fail the workflow if any CRITICAL or HIGH security findings are detected ('true' or 'false')"
+    required: false
+    default: "false"
+  max-tokens:
+    description: "Optional maximum schema tokens/turn budget (e.g. '10000'); fails when exceeded"
+    required: false
+    default: ""
+  sample:
+    description: "Optional built-in sample preset ('bloated', 'risky', or 'hardened') for demo/testing"
+    required: false
+    default: ""
+
+outputs:
+  grade:
+    description: "Audit security grade (A+ through F)"
+    value: ${{ steps.audit.outputs.grade }}
+  score:
+    description: "Numeric security score (0-100)"
+    value: ${{ steps.audit.outputs.score }}
+  tokens-per-turn:
+    description: "Estimated MCP tool-schema tokens injected per LLM turn"
+    value: ${{ steps.audit.outputs.tokens-per-turn }}
+  critical-count:
+    description: "Number of CRITICAL security findings"
+    value: ${{ steps.audit.outputs.critical-count }}
+  high-count:
+    description: "Number of HIGH security findings"
+    value: ${{ steps.audit.outputs.high-count }}
+  medium-count:
+    description: "Number of MEDIUM security findings"
+    value: ${{ steps.audit.outputs.medium-count }}
+  badge-url:
+    description: "Dynamic MCPCheck SVG badge URL for this audit result"
+    value: ${{ steps.audit.outputs.badge-url }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: audit
+      name: Run MCPCheck Audit
+      shell: bash
+      env:
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_FAIL_ON_CRITICAL: ${{ inputs.fail-on-critical }}
+        INPUT_FAIL_ON_HIGH: ${{ inputs.fail-on-high }}
+        INPUT_MAX_TOKENS: ${{ inputs.max-tokens }}
+        INPUT_SAMPLE: ${{ inputs.sample }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        ARGS=("--github-summary")
+        if [ -n "${INPUT_SAMPLE}" ]; then
+          ARGS+=("--sample=${INPUT_SAMPLE}")
+        elif [ -n "${INPUT_CONFIG}" ]; then
+          ARGS+=("--file=${INPUT_CONFIG}")
+        fi
+        if [ "${INPUT_FAIL_ON_CRITICAL}" = "true" ]; then
+          ARGS+=("--strict")
+        fi
+        if [ "${INPUT_FAIL_ON_HIGH}" = "true" ]; then
+          ARGS+=("--fail-on-high")
+        fi
+        if [ -n "${INPUT_MAX_TOKENS}" ]; then
+          ARGS+=("--max-tokens=${INPUT_MAX_TOKENS}")
+        fi
+        node "${ACTION_PATH}/bin/mcpcheck.mjs" "${ARGS[@]}"

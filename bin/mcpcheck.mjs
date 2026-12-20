@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const SITE_URL = "https://mcpcheck-phi.vercel.app";
 const PRO_URL = "https://mcpcheck-phi.vercel.app/pro";
 const TOKENCUT_URL = "https://tokencut-beta.vercel.app";
@@ -1130,7 +1130,9 @@ ${c.bold("OPTIONS")}
                          (auto-discovers ./mcp.json, ./.cursor/mcp.json, ./.mcp.json)
       --sample [preset]  Run a demo audit: bloated (default), risky, or hardened
       --strict           Exit with code 1 if any CRITICAL issues exist (for CI)
-      --max-tokens <n>   Exit with code 1 (with --strict) if tokens/turn exceed <n>
+      --fail-on-high     Exit with code 1 if any CRITICAL or HIGH issues exist
+      --max-tokens <n>   Exit with code 1 if schema tokens/turn exceed <n>
+      --github-summary   Write Markdown summary & outputs for GitHub Actions
       --json             Output machine-readable JSON audit report
       --no-color         Disable ANSI color output
   -v, --version          Print CLI version
@@ -1149,6 +1151,8 @@ function parseCliArgs(argv) {
     sample: false,
     samplePreset: "bloated",
     strict: false,
+    failOnHigh: false,
+    githubSummary: false,
     maxTokens: null,
     json: false,
     noColor: Boolean(process.env.NO_COLOR),
@@ -1165,6 +1169,10 @@ function parseCliArgs(argv) {
       opts.version = true;
     } else if (arg === "--strict") {
       opts.strict = true;
+    } else if (arg === "--fail-on-high") {
+      opts.failOnHigh = true;
+    } else if (arg === "--github-summary") {
+      opts.githubSummary = true;
     } else if (arg === "--json") {
       opts.json = true;
     } else if (arg === "--no-color") {
@@ -1329,21 +1337,14 @@ function renderReport(result, sourceLabel, opts, c) {
     }
   }
 
-  // Strict mode notice if applicable
-  if (opts.strict) {
-    const failedCrit = result.counts.critical > 0;
-    const failedBudget = opts.maxTokens !== null && result.totalTokensPerTurn > opts.maxTokens;
+  // Strict / gate notice if applicable
+  if (opts.strict || opts.failOnHigh || opts.maxTokens !== null) {
+    const reasons = getGateFailureReasons(result, opts);
     console.log("");
-    if (failedCrit || failedBudget) {
-      const reasons = [];
-      if (failedCrit) reasons.push(`${result.counts.critical} CRITICAL issue(s)`);
-      if (failedBudget)
-        reasons.push(
-          `${result.totalTokensPerTurn.toLocaleString("en-US")} tokens/turn exceeds --max-tokens=${opts.maxTokens}`
-        );
-      console.log(c.red(c.bold(`✖ Strict gate FAILED: ${reasons.join(" & ")}`)));
+    if (reasons.length > 0) {
+      console.log(c.red(c.bold(`✖ Policy gate FAILED: ${reasons.join(" & ")}`)));
     } else {
-      console.log(c.green(c.bold("✓ Strict gate PASSED: 0 CRITICAL issues.")));
+      console.log(c.green(c.bold("✓ Policy gate PASSED.")));
     }
   }
 
@@ -1355,6 +1356,115 @@ function renderReport(result, sourceLabel, opts, c) {
   console.log(`  ${c.yellow("$29 Pro Hardening & CI Policy Kit".padEnd(40))} ${PRO_URL}`);
   console.log(`  ${c.magenta("TokenCut (cut remaining LLM API bill)".padEnd(40))} ${TOKENCUT_URL}`);
   console.log("");
+}
+
+function getGateFailureReasons(result, opts) {
+  const reasons = [];
+  if ((opts.strict || opts.failOnHigh) && result.counts.critical > 0) {
+    reasons.push(`${result.counts.critical} CRITICAL issue(s)`);
+  }
+  if (opts.failOnHigh && result.counts.high > 0) {
+    reasons.push(`${result.counts.high} HIGH issue(s)`);
+  }
+  if (opts.maxTokens !== null && result.totalTokensPerTurn > opts.maxTokens) {
+    reasons.push(
+      `${result.totalTokensPerTurn.toLocaleString("en-US")} tokens/turn exceeds --max-tokens=${opts.maxTokens}`
+    );
+  }
+  return reasons;
+}
+
+function escapeMdCell(value) {
+  return String(value ?? "")
+    .replace(/\|/g, "\\|")
+    .replace(/\r?\n/g, " ");
+}
+
+function writeGitHubOutputs(result) {
+  const outputPath = process.env.GITHUB_OUTPUT;
+  if (!outputPath) return;
+  const badgeUrl = `${SITE_URL}/api/badge?score=${result.score}&tokens=${result.totalTokensPerTurn}`;
+  const lines = [
+    `grade=${result.grade}`,
+    `score=${result.score}`,
+    `tokens-per-turn=${result.totalTokensPerTurn}`,
+    `critical-count=${result.counts.critical}`,
+    `high-count=${result.counts.high}`,
+    `medium-count=${result.counts.medium}`,
+    `badge-url=${badgeUrl}`,
+  ];
+  fs.appendFileSync(outputPath, `${lines.join("\n")}\n`, "utf8");
+}
+
+function writeGitHubStepSummary(result, sourceLabel, gateReasons) {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  const badgeUrl = `${SITE_URL}/api/badge?score=${result.score}&tokens=${result.totalTokensPerTurn}`;
+  const ctxPct = ((result.totalTokensPerTurn / 200000) * 100).toFixed(1);
+  const sonnet = result.burn.models.find((m) => m.id === "claude-sonnet") || result.burn.models[0];
+  const sonnet1 = formatUsd(sonnet.monthlyUsdUncached);
+  const sonnet5 = formatUsd(sonnet.monthlyUsdUncached * 5);
+  const statusLine =
+    gateReasons.length > 0
+      ? `> ❌ **Policy Gate Failed:** ${gateReasons.join(" · ")}`
+      : `> ✅ **Policy Gate Passed** — no blocking violations detected.`;
+
+  const md = [
+    `## MCPCheck Security & Context-Token Audit`,
+    "",
+    `[![MCPCheck Audit](${badgeUrl})](${SITE_URL})`,
+    "",
+    statusLine,
+    "",
+    `| Metric | Result |`,
+    `| --- | --- |`,
+    `| **Target** | \`${escapeMdCell(sourceLabel)}\` |`,
+    `| **Security Grade** | **${result.grade}** (${result.score}/100) |`,
+    `| **Findings** | ${result.counts.critical} CRITICAL · ${result.counts.high} HIGH · ${result.counts.medium} MEDIUM |`,
+    `| **MCP Servers** | ${result.serverCount} servers (~${result.totalTools} tools) |`,
+    `| **Hidden Schema Bloat** | **${result.totalTokensPerTurn.toLocaleString("en-US")} tok/turn** (${ctxPct}% of 200k context) |`,
+    `| **Est. Monthly Burn (Claude Sonnet)** | ${sonnet1}/mo per dev (${sonnet5}/mo for 5 devs) |`,
+    "",
+  ];
+
+  if (result.findings.length === 0) {
+    md.push(`🎉 **Zero security or token-bloat issues found.**`);
+  } else {
+    md.push(`### Security & Token-Bloat Findings (${result.findings.length})`);
+    md.push("");
+    md.push(`| Severity | Server | Finding | Recommended Fix |`);
+    md.push(`| --- | --- | --- | --- |`);
+    for (const f of result.findings.slice(0, 30)) {
+      const icon = f.severity === "CRITICAL" ? "🔴" : f.severity === "HIGH" ? "🟠" : "🟡";
+      md.push(
+        `| ${icon} **${f.severity}** | \`${escapeMdCell(f.serverName)}\` | ${escapeMdCell(f.title)} | ${escapeMdCell(f.remediation)} |`
+      );
+    }
+    if (result.findings.length > 30) {
+      md.push("");
+      md.push(`_…and ${result.findings.length - 30} more finding(s)._`);
+    }
+  }
+
+  md.push("");
+  md.push(
+    `---`
+  );
+  md.push(
+    `Audited with **[MCPCheck](${SITE_URL})** · [1-Click Hardening Diff & Pro Kit ($29)](${PRO_URL}) · [Optimize LLM API Bill with TokenCut](${TOKENCUT_URL})`
+  );
+  md.push("");
+
+  if (summaryPath) {
+    fs.appendFileSync(summaryPath, md.join("\n"), "utf8");
+  }
+
+  if (process.env.GITHUB_ACTIONS === "true") {
+    for (const f of result.findings.slice(0, 20)) {
+      const level = f.severity === "CRITICAL" ? "error" : f.severity === "HIGH" ? "warning" : "notice";
+      const msg = `[${f.serverName}] ${f.title} — Fix: ${f.remediation}`.replace(/\r?\n/g, " ");
+      console.log(`::${level} title=MCPCheck ${f.severity} (${f.id})::${msg}`);
+    }
+  }
 }
 
 function main() {
@@ -1416,10 +1526,13 @@ function main() {
     process.exit(2);
   }
 
-  const strictFailed =
-    opts.strict &&
-    (result.counts.critical > 0 ||
-      (opts.maxTokens !== null && result.totalTokensPerTurn > opts.maxTokens));
+  const gateReasons = getGateFailureReasons(result, opts);
+  const strictFailed = gateReasons.length > 0;
+
+  if (opts.githubSummary) {
+    writeGitHubOutputs(result);
+    writeGitHubStepSummary(result, sourceLabel, gateReasons);
+  }
 
   if (opts.json) {
     console.log(
@@ -1428,6 +1541,8 @@ function main() {
           version: VERSION,
           source: sourceLabel,
           strictFailed,
+          gateReasons,
+          badgeUrl: `${SITE_URL}/api/badge?score=${result.score}&tokens=${result.totalTokensPerTurn}`,
           ...result,
           links: {
             webAuditor: SITE_URL,
