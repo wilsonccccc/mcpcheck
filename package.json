@@ -1,0 +1,38 @@
+{
+  "name": "mcpcheck",
+  "version": "0.1.0",
+  "description": "Zero-dependency CLI to audit mcp.json for hardcoded secrets, unpinned npx supply-chain risks, and hidden LLM context-token bloat",
+  "type": "module",
+  "bin": {
+    "mcpcheck": "./bin/mcpcheck.mjs"
+  },
+  "files": [
+    "bin/mcpcheck.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-security",
+    "claude",
+    "cursor",
+    "llm",
+    "cli",
+    "developer-tools",
+    "token-bloat",
+    "mcp-json"
+  ],
+  "homepage": "https://mcpcheck-phi.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mayleaf/mcpcheck.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mayleaf/mcpcheck/issues"
+  },
+  "license": "MIT"
+}
