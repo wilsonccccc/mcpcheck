@@ -2,8 +2,8 @@
 /**
  * mcpcheck — Zero-dependency CLI, GitHub Action & Native Stdio MCP Server
  * Audits & hardens mcp.json for security risks & hidden context-token bloat.
- * Web app: https://mcpcheck-phi.vercel.app
- * Pro Kit: https://mcpcheck-phi.vercel.app/pro
+ * Web app: https://mcpcheck.mayleaf.dev
+ * Pro Kit: https://mcpcheck.mayleaf.dev/pro
  * Suite  : TokenCut | MCPCheck | AIActKit | LLMsReady
  */
 
@@ -13,12 +13,12 @@ import path from "node:path";
 import process from "node:process";
 import readline from "node:readline";
 
-const VERSION = "0.3.0";
-const SITE_URL = "https://mcpcheck-phi.vercel.app";
-const PRO_URL = "https://mcpcheck-phi.vercel.app/pro";
-const TOKENCUT_URL = "https://tokencut-beta.vercel.app";
-const AIACTKIT_URL = "https://aiactkit-two.vercel.app";
-const LLMSREADY_URL = "https://llmsready.vercel.app";
+const VERSION = "0.4.0";
+const SITE_URL = "https://mcpcheck.mayleaf.dev";
+const PRO_URL = "https://mcpcheck.mayleaf.dev/pro";
+const TOKENCUT_URL = "https://tokencut.mayleaf.dev";
+const AIACTKIT_URL = "https://aiactkit.mayleaf.dev";
+const LLMSREADY_URL = "https://llmsready.mayleaf.dev";
 const REPO_URL = "https://github.com/mayleaf/mcpcheck";
 
 const AUTO_DISCOVER_PATHS = [

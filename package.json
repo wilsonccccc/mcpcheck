@@ -1,8 +1,8 @@
 {
   "name": "mcpcheck",
-  "version": "0.3.0",
-  "mcpName": "io.github.mayleaf/mcpcheck",
-  "description": "Zero-dependency stdio MCP Server, CLI & GitHub Action to audit and harden mcp.json for hardcoded secrets, unpinned npx supply-chain risks, and hidden LLM context-token bloat",
+  "version": "0.4.0",
+  "mcpName": "dev.mayleaf/mcpcheck",
+  "description": "Zero-install Remote Streamable HTTP & local stdio MCP Server, CLI & GitHub Action to audit and harden mcp.json for hardcoded secrets, unpinned npx supply-chain risks, and hidden LLM context-token bloat",
   "type": "module",
   "bin": {
     "mcpcheck": "./bin/mcpcheck.mjs"
@@ -32,7 +32,7 @@
     "mcp-json",
     "github-action"
   ],
-  "homepage": "https://mcpcheck-phi.vercel.app",
+  "homepage": "https://mcpcheck.mayleaf.dev",
   "repository": {
     "type": "git",
     "url": "https://github.com/mayleaf/mcpcheck.git"

@@ -1,29 +1,18 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.mayleaf/mcpcheck",
-  "title": "MCPCheck — MCP Config Security & Token-Bloat Auditor",
-  "description": "Zero-dependency MCP server that audits and hardens mcp.json for secrets, unpinned npx & token bloat.",
-  "websiteUrl": "https://mcpcheck-phi.vercel.app",
-  "version": "0.3.0",
+  "name": "dev.mayleaf/mcpcheck",
+  "title": "MCPCheck",
+  "description": "Audit and harden mcp.json for inline secrets, unpinned npx risks, and hidden per-turn tool-schema token bloat.",
+  "version": "0.4.0",
+  "websiteUrl": "https://mcpcheck.mayleaf.dev",
   "repository": {
     "url": "https://github.com/mayleaf/mcpcheck",
     "source": "github"
   },
-  "packages": [
+  "remotes": [
     {
-      "registryType": "npm",
-      "identifier": "mcpcheck",
-      "version": "0.3.0",
-      "runtimeHint": "npx",
-      "packageArguments": [
-        {
-          "type": "positional",
-          "value": "--mcp"
-        }
-      ],
-      "transport": {
-        "type": "stdio"
-      }
+      "type": "streamable-http",
+      "url": "https://mcpcheck.mayleaf.dev/api/mcp"
     }
   ]
 }
