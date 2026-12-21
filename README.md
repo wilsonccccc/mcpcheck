@@ -224,3 +224,9 @@ Every enabled MCP server injects its entire JSON `tools/list` schema into **ever
 ## License
 
 MIT © 2026 [mayleaf](https://github.com/mayleaf)
+
+## Try Online on Glama MCP Directory & Inspector
+
+[![mcpcheck MCP server](https://glama.ai/mcp/servers/mayleaf/mcpcheck/badges/score.svg)](https://glama.ai/mcp/servers/mayleaf/mcpcheck)
+
+Browse all tools, check the live quality score on the [Glama MCP Server Listing](https://glama.ai/mcp/servers/mayleaf/mcpcheck) (and [Glama Remote Connector](https://glama.ai/mcp/connectors/dev.mayleaf/mcpcheck)), or test the server online with [Glama MCP Inspector](https://glama.ai/mcp/inspector) before installing.
