@@ -1,5 +1,7 @@
 # MCPCheck — Remote HTTP & Stdio MCP Server, CLI & GitHub Action
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-mayleaf-mcpcheck-4c425e2f/badge.svg)](https://www.tensorblock.co/mcp/servers/github-mayleaf-mcpcheck-4c425e2f)
+
 [![MCPCheck](https://mcpcheck.mayleaf.dev/api/badge?score=96&tokens=1200)](https://mcpcheck.mayleaf.dev)
 [![Version](https://img.shields.io/badge/version-v0.4.0-0ea5e9.svg)](https://github.com/mayleaf/mcpcheck/releases/tag/v0.4.0)
 [![Remote MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP%20%2B%20Stdio-06b6d4.svg)](#connect-as-an-mcp-server-zero-install-remote-or-local-stdio)
